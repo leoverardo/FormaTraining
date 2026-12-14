@@ -113,22 +113,22 @@ export function AppointmentsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Compromissos</h1>
+      <div className="uc-page-header flex flex-wrap items-start justify-between gap-5">
+        <div className="min-w-0">
+          <h1 className="font-semibold text-gray-900 uc-heading">Compromissos</h1>
           <p className="text-sm text-gray-500">Agenda comercial do atendimento</p>
         </div>
         <Button onClick={openCreate}><Plus size={16} />Novo compromisso</Button>
       </div>
 
-      <div className="bg-white rounded-2xl border border-gray-200 p-4 grid gap-3 sm:grid-cols-3">
-        <select className="rounded-xl border border-gray-300 px-3 py-2 text-sm" value={filters.status} onChange={(e) => setFilters((p) => ({ ...p, status: e.target.value }))}>
+      <div className="ds-card grid gap-3 sm:grid-cols-3 p-[var(--card-padding)]">
+        <select className="ds-control text-sm" value={filters.status} onChange={(e) => setFilters((p) => ({ ...p, status: e.target.value }))}>
           <option value="">Todos status</option>{statuses.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
-        <select className="rounded-xl border border-gray-300 px-3 py-2 text-sm" value={filters.type} onChange={(e) => setFilters((p) => ({ ...p, type: e.target.value }))}>
+        <select className="ds-control text-sm" value={filters.type} onChange={(e) => setFilters((p) => ({ ...p, type: e.target.value }))}>
           <option value="">Todos tipos</option>{types.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
-        <select className="rounded-xl border border-gray-300 px-3 py-2 text-sm" value={filters.studentId} onChange={(e) => setFilters((p) => ({ ...p, studentId: e.target.value }))}>
+        <select className="ds-control text-sm" value={filters.studentId} onChange={(e) => setFilters((p) => ({ ...p, studentId: e.target.value }))}>
           <option value="">Todos alunos</option>{students.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
       </div>
@@ -138,14 +138,14 @@ export function AppointmentsPage() {
       ) : (
         <div className="space-y-2">
           {sorted.map((item) => (
-            <div key={item.id} className="bg-white rounded-xl border border-gray-200 p-4">
+            <div key={item.id} className="bg-[var(--surface)] rounded-xl border border-gray-200 p-4">
               <div className="flex items-start justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                   <p className="font-semibold text-gray-900">{item.title}</p>
                   <p className="text-xs text-gray-500">{item.type} • {new Date(item.startAt).toLocaleString('pt-BR')} - {new Date(item.endAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
                   <p className="text-xs text-gray-500">{item.studentName || 'Sem aluno vinculado'}</p>
                 </div>
-                <span className="text-xs px-2 py-1 rounded-lg bg-slate-100 text-slate-700">{item.status}</span>
+                <span className="shrink-0 text-xs px-2 py-1 rounded-lg bg-[var(--surface-subtle)] text-slate-700">{item.status}</span>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button size="sm" variant="secondary" onClick={() => openEdit(item)}>Editar</Button>
@@ -159,13 +159,13 @@ export function AppointmentsPage() {
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editingId ? 'Editar compromisso' : 'Novo compromisso'}>
         <form onSubmit={save} className="space-y-3">
-          <select className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" value={form.studentId} onChange={(e) => setForm((p) => ({ ...p, studentId: e.target.value }))}>
+          <select className="ds-control text-sm" value={form.studentId} onChange={(e) => setForm((p) => ({ ...p, studentId: e.target.value }))}>
             <option value="">Sem aluno vinculado</option>{students.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
           <input className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" placeholder="Título" value={form.title} onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))} required />
-          <select className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" value={form.type} onChange={(e) => setForm((p) => ({ ...p, type: e.target.value }))}>{types.map((t) => <option key={t} value={t}>{t}</option>)}</select>
+          <select className="ds-control text-sm" value={form.type} onChange={(e) => setForm((p) => ({ ...p, type: e.target.value }))}>{types.map((t) => <option key={t} value={t}>{t}</option>)}</select>
           <textarea className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" rows={2} placeholder="Descrição" value={form.description} onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} />
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input type="datetime-local" className="rounded-xl border border-gray-300 px-3 py-2 text-sm" value={form.startAt} onChange={(e) => setForm((p) => ({ ...p, startAt: e.target.value }))} required />
             <input type="datetime-local" className="rounded-xl border border-gray-300 px-3 py-2 text-sm" value={form.endAt} onChange={(e) => setForm((p) => ({ ...p, endAt: e.target.value }))} required />
           </div>

@@ -22,6 +22,7 @@ import { PreviewCard } from '../../components/forms/PreviewCard';
 import { FormActions } from '../../components/forms/FormActions';
 import { Dumbbell, Plus, Pencil, Trash2, PlayCircle, Search, Download } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { ExerciseCardMedia } from '../../components/ui/ExerciseCardMedia';
 
 const empty = { name: '', muscleGroup: '', description: '', instructions: '', imageUrl: '', videoUrl: '', level: 1 };
 const emptyMedia = { imageMediaId: null, videoMediaId: null };
@@ -40,18 +41,6 @@ function levelFromApi(level) {
 
 function normalized(value) {
   return String(value || '').toLowerCase().trim();
-}
-
-function CardMedia({ imageUrl, name }) {
-  if (imageUrl) return <img src={imageUrl} alt={name} className="h-40 w-full object-cover" />;
-  return (
-    <div className="flex h-40 items-center justify-center bg-[linear-gradient(135deg,_#0f172a,_#0e7490,_#155e75)] text-cyan-100">
-      <div className="text-center">
-        <Dumbbell className="mx-auto" size={24} />
-        <p className="mt-2 text-xs">Sem imagem</p>
-      </div>
-    </div>
-  );
 }
 
 export function ExercisesPage() {
@@ -180,8 +169,8 @@ export function ExercisesPage() {
           {filtered.map((exercise) => {
             const level = levelFromApi(exercise.level);
             return (
-              <article key={exercise.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_8px_22px_rgba(15,23,42,0.07)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(15,23,42,0.12)]">
-                <CardMedia imageUrl={exercise.imageUrl} name={exercise.name} />
+              <article key={exercise.id} className="overflow-hidden ds-card transition hover:-translate-y-0.5">
+                <ExerciseCardMedia imageUrl={exercise.imageUrl} name={exercise.name} />
                 <div className="p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -192,12 +181,12 @@ export function ExercisesPage() {
                   </div>
                   <p className="mt-2 line-clamp-2 text-xs text-slate-600">{exercise.description || 'Sem descricao cadastrada.'}</p>
                   <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
-                    <PlayCircle size={14} className={exercise.videoUrl ? 'text-emerald-600' : 'text-slate-400'} />
+                    <PlayCircle size={14} className={exercise.videoUrl ? 'text-[var(--status-success-text)]' : 'text-slate-400'} />
                     {exercise.videoUrl ? 'Video disponivel' : 'Sem video'}
                   </div>
                   <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3">
-                    <button onClick={() => openEdit(exercise)} className="flex-1 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"><Pencil size={13} className="mr-1 inline" />Editar</button>
-                    <button onClick={() => setDeleteTarget(exercise)} className="flex-1 rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"><Trash2 size={13} className="mr-1 inline" />Excluir</button>
+                    <button onClick={() => openEdit(exercise)} className="flex-1 rounded-lg bg-[var(--primary-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--link)] transition hover:bg-[var(--surface-muted)]"><Pencil size={13} className="mr-1 inline" />Editar</button>
+                    <button onClick={() => setDeleteTarget(exercise)} className="flex-1 rounded-lg bg-[var(--status-danger-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--status-danger-text)] transition hover:bg-[var(--status-danger-bg)]"><Trash2 size={13} className="mr-1 inline" />Excluir</button>
                   </div>
                 </div>
               </article>
@@ -255,7 +244,7 @@ export function ExercisesPage() {
             <div className="space-y-4 lg:sticky lg:top-3 lg:self-start">
               <PreviewCard title="Preview do exercicio" subtitle="Como o card aparece para o aluno.">
                 <div className="overflow-hidden rounded-xl border border-slate-200">
-                  <CardMedia imageUrl={form.imageUrl} name={form.name || 'Exercicio'} />
+                  <ExerciseCardMedia imageUrl={form.imageUrl} name={form.name || 'Exercicio'} />
                   <div className="p-3">
                     <p className="text-sm font-semibold text-slate-900">{form.name || 'Nome do exercicio'}</p>
                     <p className="text-xs text-slate-500">{form.muscleGroup || 'Grupo muscular'}</p>

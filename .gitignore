@@ -46,7 +46,6 @@ pnpm-debug.log*
 # Environment / secrets
 .env
 .env.*
-!.env.example
 **/appsettings.Local.json
 **/appsettings.*.local.json
 **/appsettings.Development.json
@@ -58,3 +57,21 @@ coverage/
 *.coverage
 *.coveragexml
 .nyc_output/
+
+# Local visual reference (kept only on each developer's machine)
+docs/gallery-design.md
+
+# Superpowers skills and generated documents (local only)
+/.agents/skills/
+/.agents/superpowers/
+/.superpowers/
+/docs/superpowers/
+# Local screenshots, traces and HTML reports from visual verification.
+/artifacts/design/
+
+# Local AI tooling, Markdown and environment files (never publish)
+*.[mM][dD]
+*.[eE][nN][vV]*
+/.agents/
+/.codex/
+/.claude/

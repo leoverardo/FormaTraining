@@ -12,7 +12,8 @@ import { FormPage } from '../../components/forms/FormPage';
 import { FormHeader } from '../../components/forms/FormHeader';
 import { FormSection } from '../../components/forms/FormSection';
 import { FormGrid } from '../../components/forms/FormGrid';
-import { Dumbbell, Search, Download, ExternalLink, Library } from 'lucide-react';
+import { ExerciseCardMedia } from '../../components/ui/ExerciseCardMedia';
+import { Search, Download, ExternalLink, Library } from 'lucide-react';
 
 const levelOptions = [
   { value: 'all', label: 'Todos os niveis' },
@@ -23,17 +24,6 @@ const levelOptions = [
 
 function normalized(value) {
   return String(value || '').toLowerCase().trim();
-}
-
-function Placeholder({ name }) {
-  return (
-    <div className="flex h-40 items-center justify-center bg-[linear-gradient(130deg,_#0f172a,_#0c4a6e,_#14532d)] text-cyan-100">
-      <div className="text-center">
-        <Dumbbell className="mx-auto" size={24} />
-        <p className="mt-2 text-xs">{name || 'Exercicio base'}</p>
-      </div>
-    </div>
-  );
 }
 
 export function ExerciseLibraryPage() {
@@ -113,11 +103,11 @@ export function ExerciseLibraryPage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {filtered.map((item) => (
-            <article key={item.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_8px_22px_rgba(15,23,42,0.07)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(15,23,42,0.12)]">
-              {item.imageUrl ? <img src={item.imageUrl} alt={item.name} className="h-40 w-full object-cover" /> : <Placeholder name={item.name} />}
+            <article key={item.id} className="overflow-hidden ds-card transition hover:-translate-y-0.5">
+              <ExerciseCardMedia imageUrl={item.imageUrl} name={item.name} />
               <div className="p-4">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <Badge variant="info">Base FitPlatform</Badge>
+                  <Badge variant="info">Base UpCoach</Badge>
                   <Badge variant="gray">{item.level || 'Nivel livre'}</Badge>
                 </div>
                 <h3 className="truncate text-sm font-semibold text-slate-900">{item.name}</h3>

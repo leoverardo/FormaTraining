@@ -17,16 +17,18 @@ import { PublicTestimonialsSection } from '../../components/public/PublicTestimo
 import { PublicTransformationsSection } from '../../components/public/PublicTransformationsSection';
 import { PublicCtaSection } from '../../components/public/PublicCtaSection';
 import { PublicFooter } from '../../components/public/PublicFooter';
+import { useTheme } from '../../contexts/ThemeContext';
+import { getPublicBrandTheme } from '../../features/brand/publicBrandTheme';
 
 function PublicPageSkeleton() {
   return (
     <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:py-8">
-      <div className="h-96 animate-pulse rounded-[2rem] bg-slate-200" />
+      <div className="h-96 animate-pulse rounded-[2rem] bg-[var(--surface-control)]" />
       <div className="grid gap-4 md:grid-cols-2">
-        <div className="h-40 animate-pulse rounded-3xl bg-slate-200" />
-        <div className="h-40 animate-pulse rounded-3xl bg-slate-200" />
+        <div className="h-40 animate-pulse rounded-3xl bg-[var(--surface-control)]" />
+        <div className="h-40 animate-pulse rounded-3xl bg-[var(--surface-control)]" />
       </div>
-      <div className="h-72 animate-pulse rounded-3xl bg-slate-200" />
+      <div className="h-72 animate-pulse rounded-3xl bg-[var(--surface-control)]" />
     </div>
   );
 }
@@ -38,6 +40,7 @@ function digitsOnly(value) {
 }
 
 export function TrainerPublicPage() {
+  const { theme } = useTheme();
   const { slug } = useParams();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -152,7 +155,7 @@ export function TrainerPublicPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top_right,_#cffafe,_transparent_40%),linear-gradient(180deg,_#f8fafc,_#eef2ff_50%,_#f8fafc)]">
+    <div className="public-page min-h-screen bg-[var(--bg)]" style={getPublicBrandTheme(data, theme)}>
       <main className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:space-y-6 sm:py-8">
         <PublicProfileHero
           profile={profile}
@@ -177,7 +180,7 @@ export function TrainerPublicPage() {
         <PublicTransformationsSection transformations={data.transformations || []} />
 
         {Array.isArray(data.serviceOffers) && data.serviceOffers.length > 0 && (
-          <section className="rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-sm backdrop-blur">
+          <section className="ds-card p-5">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="text-xl font-semibold text-slate-900">Serviços</h2>
@@ -186,10 +189,10 @@ export function TrainerPublicPage() {
             </div>
             <div className="mt-4 grid gap-3 md:grid-cols-2">
               {data.serviceOffers.map((offer) => (
-                <div key={offer.id} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <div key={offer.id} className="rounded-2xl border border-slate-200 bg-[var(--surface-muted)] p-4">
                   <p className="font-semibold text-slate-900">{offer.title}</p>
                   <p className="mt-1 text-sm text-slate-600">{offer.description || 'Serviço personalizado.'}</p>
-                  <p className="mt-2 text-lg font-bold text-slate-900">R$ {Number(offer.price || 0).toFixed(2)}</p>
+                  <p className="mt-2 text-lg font-semibold text-slate-900">R$ {Number(offer.price || 0).toFixed(2)}</p>
                   <Button
                     className="mt-3 w-full"
                     onClick={() => {
@@ -223,7 +226,7 @@ export function TrainerPublicPage() {
           <Input label="Objetivo" value={leadForm.goal} onChange={(e) => setLeadForm((p) => ({ ...p, goal: e.target.value }))} />
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-700">Mensagem</label>
-            <textarea className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" rows={4} value={leadForm.message} onChange={(e) => setLeadForm((p) => ({ ...p, message: e.target.value }))} />
+            <textarea className="ds-control ds-control--textarea text-sm" rows={4} value={leadForm.message} onChange={(e) => setLeadForm((p) => ({ ...p, message: e.target.value }))} />
           </div>
           <Button type="submit" className="w-full" loading={sendingLead}>Enviar interesse</Button>
         </form>
