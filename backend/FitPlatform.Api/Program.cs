@@ -22,6 +22,12 @@ using FitPlatform.Api.Configuration;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// No Windows o provider EventLog é registrado por padrão e lança "Acesso negado" quando o
+// processo não pode escrever no log de eventos, derrubando a conexão em qualquer LogError.
+builder.Logging.ClearProviders();
+builder.Logging.AddConsole();
+builder.Logging.AddDebug();
+
 if (builder.Environment.IsDevelopment())
 {
     builder.Configuration
