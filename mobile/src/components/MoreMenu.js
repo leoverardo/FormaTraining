@@ -1,33 +1,36 @@
-import { Alert, Platform, Pressable } from 'react-native';
+import { Pressable } from 'react-native';
 import { router } from 'expo-router';
 import { ChevronRight, FileText, LogOut, Scale } from 'lucide-react-native';
 import { Card, Screen, Title, Txt } from './ui';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../theme/theme';
+import { showAlert } from '../utils/alert';
 
 /**
  * Tela "Mais": atalhos agrupados para as telas fora das abas, documentos legais e sair.
  * sections: [{ title?, items: [{ label, icon, href }] }]
  */
-export function MoreMenu({ sections = [], roleLabel }) {
-  const { user, logout } = useAuth();
+function MenuRow({ label, icon: Icon, onPress, trailing: Trailing = ChevronRight, danger }) {
   const t = useTheme();
-
-  const confirmLogout = () => {
-    if (Platform.OS === 'web') { logout(); return; }
-    Alert.alert('Sair', 'Deseja sair da sua conta?', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Sair', style: 'destructive', onPress: () => logout() },
-    ]);
-  };
-
-  const MenuRow = ({ label, icon: Icon, onPress, trailing: Trailing = ChevronRight, danger }) => (
+  return (
     <Pressable onPress={onPress} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, opacity: pressed ? 0.6 : 1 }]}>
       <Icon size={20} color={danger ? t.dangerText : t.link} />
       <Txt style={{ flex: 1, color: danger ? t.dangerText : t.text }}>{label}</Txt>
       {Trailing ? <Trailing size={18} color={t.textSecondary} /> : null}
     </Pressable>
   );
+}
+
+export function MoreMenu({ sections = [], roleLabel }) {
+  const { user, logout } = useAuth();
+
+  const confirmLogout = () => {
+    showAlert('Sair', 'Deseja sair da sua conta?', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Sair', style: 'destructive', onPress: () => logout() },
+    ]);
+  };
+
 
   return (
     <Screen>

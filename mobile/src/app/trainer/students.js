@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Switch, View } from 'react-native';
+import { Switch, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { ChevronRight, Plus, Users } from 'lucide-react-native';
 import {
@@ -8,6 +8,7 @@ import {
 import { studentService } from '../../services/studentService';
 import { apiErrorMessage } from '../../services/api';
 import { useTheme } from '../../theme/theme';
+import { showAlert } from '../../utils/alert';
 
 const empty = { name: '', email: '', password: '', phone: '', goal: '', notes: '', activeOnCreate: true };
 
@@ -26,7 +27,7 @@ export default function TrainerStudents() {
       const r = await studentService.getAll();
       setStudents(r.data.data || []);
     } catch (err) {
-      Alert.alert('Alunos', apiErrorMessage(err));
+      showAlert('Alunos', apiErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -40,7 +41,7 @@ export default function TrainerStudents() {
 
   const save = async () => {
     if (!form.name || !form.email || !form.password) {
-      Alert.alert('Novo aluno', 'Preencha nome, e-mail e senha inicial.');
+      showAlert('Novo aluno', 'Preencha nome, e-mail e senha inicial.');
       return;
     }
     setSaving(true);
@@ -50,7 +51,7 @@ export default function TrainerStudents() {
       setForm(empty);
       await load();
     } catch (err) {
-      Alert.alert('Novo aluno', apiErrorMessage(err, 'Erro ao salvar aluno.'));
+      showAlert('Novo aluno', apiErrorMessage(err, 'Erro ao salvar aluno.'));
     } finally {
       setSaving(false);
     }

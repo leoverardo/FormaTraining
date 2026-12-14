@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Image, View } from 'react-native';
+import { Image, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { Download, Dumbbell, Pencil, PlayCircle, Plus, Trash2 } from 'lucide-react-native';
 import {
@@ -13,6 +13,7 @@ import { confirmAction } from '../../utils/confirm';
 import { levelFromApi, levelOptions, muscleOptions, normalized } from '../../utils/options';
 
 import { useTheme } from '../../theme/theme';
+import { showAlert } from '../../utils/alert';
 
 const empty = { name: '', muscleGroup: '', description: '', instructions: '', imageUrl: '', videoUrl: '', level: 1 };
 const emptyMedia = { imageMediaId: null, videoMediaId: null };
@@ -34,7 +35,7 @@ export default function ExercisesScreen() {
       const r = await exerciseService.getAll();
       setExercises(r.data.data || []);
     } catch (err) {
-      Alert.alert('Exercícios', apiErrorMessage(err));
+      showAlert('Exercícios', apiErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -63,7 +64,7 @@ export default function ExercisesScreen() {
   };
 
   const save = async () => {
-    if (!form.name.trim()) { Alert.alert('Exercício', 'Informe o nome.'); return; }
+    if (!form.name.trim()) { showAlert('Exercício', 'Informe o nome.'); return; }
     setSaving(true);
     try {
       const payload = { ...form, ...mediaIds };
@@ -72,14 +73,14 @@ export default function ExercisesScreen() {
       setEditing(null);
       await load();
     } catch (err) {
-      Alert.alert('Exercício', apiErrorMessage(err, 'Erro ao salvar exercício.'));
+      showAlert('Exercício', apiErrorMessage(err, 'Erro ao salvar exercício.'));
     } finally {
       setSaving(false);
     }
   };
 
   const remove = (ex) => confirmAction('Excluir exercício', `Deseja excluir "${ex.name}"?`, async () => {
-    try { await exerciseService.delete(ex.id); await load(); } catch (err) { Alert.alert('Exercício', apiErrorMessage(err)); }
+    try { await exerciseService.delete(ex.id); await load(); } catch (err) { showAlert('Exercício', apiErrorMessage(err)); }
   }, 'Excluir');
 
   const set = (field) => (v) => setForm((p) => ({ ...p, [field]: v }));

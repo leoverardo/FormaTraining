@@ -4,6 +4,7 @@ import { Trash2 } from 'lucide-react-native';
 import { Button, Card, Input, Row, Txt } from './ui';
 import { formatCalendarDate, todayIso, toNumberOrNull } from '../utils/format';
 import { useTheme } from '../theme/theme';
+import { DateField } from './DateField';
 
 export const metricLabels = [
   ['weight', 'Peso', 'kg'],
@@ -49,7 +50,7 @@ export function ProgressForm({ onSubmit, onCancel }) {
   return (
     <Card style={{ gap: 12 }}>
       <Txt variant="strong">Novo registro</Txt>
-      <Input label="Data (AAAA-MM-DD)" value={form.progressDate} onChangeText={(v) => setForm((p) => ({ ...p, progressDate: v }))} />
+      <DateField label="Data" maximumDate={new Date()} value={form.progressDate} onChange={(v) => setForm((p) => ({ ...p, progressDate: v }))} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         {metricLabels.map(([field, label, unit]) => (
           <View key={field} style={{ width: '47%' }}>

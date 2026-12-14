@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Alert } from 'react-native';
+
 import { useFocusEffect } from 'expo-router';
 import { CalendarDays, Pencil, Plus } from 'lucide-react-native';
 import { Button, Chips, EmptyState, Loading, Screen, Title } from '../../components/ui';
@@ -8,6 +8,7 @@ import { AppointmentForm } from '../../components/AppointmentForm';
 import { appointmentService } from '../../services/appointmentService';
 import { apiErrorMessage } from '../../services/api';
 import { confirmAction } from '../../utils/confirm';
+import { showAlert } from '../../utils/alert';
 
 const filters = [
   { value: 'upcoming', label: 'Próximos' },
@@ -28,7 +29,7 @@ export default function TrainerAppointments() {
       const response = await appointmentService.trainerList({});
       setItems(response.data.data || []);
     } catch (err) {
-      Alert.alert('Agenda', apiErrorMessage(err, 'Erro ao carregar compromissos.'));
+      showAlert('Agenda', apiErrorMessage(err, 'Erro ao carregar compromissos.'));
     } finally {
       setLoading(false);
     }
@@ -50,7 +51,7 @@ export default function TrainerAppointments() {
       else await appointmentService.trainerCancel(item.id, { reason: 'Cancelado pelo trainer' });
       await load();
     } catch (err) {
-      Alert.alert('Agenda', apiErrorMessage(err, 'Não foi possível atualizar o compromisso.'));
+      showAlert('Agenda', apiErrorMessage(err, 'Não foi possível atualizar o compromisso.'));
     } finally {
       setBusyId(null);
     }

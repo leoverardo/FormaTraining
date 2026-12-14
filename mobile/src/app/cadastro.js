@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { Badge, Button, Card, Chips, Divider, Input, Notice, Row, Screen, Section, Txt } from '../components/ui';
@@ -9,6 +9,9 @@ import { platformPlanService } from '../services/platformPlanService';
 import { apiErrorMessage } from '../services/api';
 import { ONBOARDING_KEY, storage } from '../services/storage';
 import { useTheme } from '../theme/theme';
+import { showAlert } from '../utils/alert';
+import { DateField } from '../components/DateField';
+import { canPurchasePlatformPlan, SITE_ONLY_MESSAGE } from '../utils/billing';
 
 const STEPS = ['Dados', 'Profissional', 'Endereço', 'Plano', 'Pagamento'];
 const cycles = [
@@ -20,7 +23,16 @@ const cycles = [
 const brl = (cents) => `R$ ${((cents || 0) / 100).toFixed(2).replace('.', ',')}`;
 
 /** Cadastro de personal trainer (onboarding em 5 etapas, igual ao site). */
-export default function TrainerRegisterScreen() {
+function StepNav({ step, loading, onBack, onNext, nextLabel = 'Continuar', disabled }) {
+  return (
+    <Row style={{ flexWrap: 'nowrap' }}>
+      {step > 1 ? <Button title="Voltar" variant="secondary" style={{ flex: 1 }} onPress={onBack} /> : null}
+      <Button title={nextLabel} style={{ flex: 1 }} loading={loading} disabled={disabled} onPress={onNext} />
+    </Row>
+  );
+}
+
+function TrainerRegisterScreenFlow() {
   const t = useTheme();
   const [step, setStep] = useState(1);
   const [onboardingId, setOnboardingId] = useState(null);
@@ -57,13 +69,13 @@ export default function TrainerRegisterScreen() {
 
   const run = async (fn, fallback) => {
     setLoading(true);
-    try { await fn(); } catch (err) { Alert.alert('Cadastro', apiErrorMessage(err, err.message || fallback)); } finally { setLoading(false); }
+    try { await fn(); } catch (err) { showAlert('Cadastro', apiErrorMessage(err, err.message || fallback)); } finally { setLoading(false); }
   };
 
   const submitPersonal = () => {
-    if (!personal.fullName.trim() || !personal.email.trim()) { Alert.alert('Cadastro', 'Informe nome e e-mail.'); return; }
-    if (!personal.acceptTermsOfUse || !personal.acceptPrivacyPolicy) { Alert.alert('Cadastro', 'Aceite os Termos de Uso e a Política de Privacidade.'); return; }
-    if (personal.birthDate && !/^\d{4}-\d{2}-\d{2}$/.test(personal.birthDate)) { Alert.alert('Cadastro', 'Data de nascimento no formato AAAA-MM-DD.'); return; }
+    if (!personal.fullName.trim() || !personal.email.trim()) { showAlert('Cadastro', 'Informe nome e e-mail.'); return; }
+    if (!personal.acceptTermsOfUse || !personal.acceptPrivacyPolicy) { showAlert('Cadastro', 'Aceite os Termos de Uso e a Política de Privacidade.'); return; }
+    if (personal.birthDate && !/^\d{4}-\d{2}-\d{2}$/.test(personal.birthDate)) { showAlert('Cadastro', 'Data de nascimento inválida.'); return; }
     run(async () => {
       const r = await onboardingService.start({ ...personal, email: personal.email.trim(), birthDate: personal.birthDate || null });
       setOnboardingId(r.data.data.id);
@@ -72,14 +84,14 @@ export default function TrainerRegisterScreen() {
   };
 
   const submitProfessional = () => {
-    if (!professional.brandName.trim()) { Alert.alert('Cadastro', 'Informe o nome da marca/consultoria.'); return; }
+    if (!professional.brandName.trim()) { showAlert('Cadastro', 'Informe o nome da marca/consultoria.'); return; }
     run(async () => { await onboardingService.updateProfessional(onboardingId, professional); setStep(3); }, 'Erro ao salvar dados profissionais.');
   };
 
   const submitAddress = () => run(async () => { await onboardingService.updateAddress(onboardingId, address); setStep(4); }, 'Erro ao salvar endereço.');
 
   const submitPlan = () => {
-    if (!plan || !price || !plan.isAvailableForPurchase) { Alert.alert('Cadastro', 'Selecione um plano disponível.'); return; }
+    if (!plan || !price || !plan.isAvailableForPurchase) { showAlert('Cadastro', 'Selecione um plano disponível.'); return; }
     run(async () => {
       await onboardingService.selectPlan(onboardingId, { platformPlanId: plan.id, platformPlanPriceId: price.id, billingCycle: cycleCfg.code });
       setStep(5);
@@ -87,14 +99,14 @@ export default function TrainerRegisterScreen() {
   };
 
   const applyCoupon = () => {
-    if (!coupon.trim()) { Alert.alert('Cupom', 'Informe um cupom.'); return; }
+    if (!coupon.trim()) { showAlert('Cupom', 'Informe um cupom.'); return; }
     run(async () => {
       try {
         const r = await onboardingService.validateCoupon(onboardingId, { couponCode: coupon.trim() });
         const d = r.data?.data;
         if (d?.isValid) { setPricing(d); setAppliedCoupon(d.couponCode || coupon.trim().toUpperCase()); return; }
         setPricing(null); setAppliedCoupon(null);
-        Alert.alert('Cupom', d?.message || 'Cupom inválido.');
+        showAlert('Cupom', d?.message || 'Cupom inválido.');
       } catch (err) {
         setPricing(null); setAppliedCoupon(null);
         throw err;
@@ -116,12 +128,7 @@ export default function TrainerRegisterScreen() {
   const pr = P(setProfessional, professional);
   const pa = P(setAddress, address);
 
-  const Nav = ({ onNext, nextLabel = 'Continuar', disabled }) => (
-    <Row style={{ flexWrap: 'nowrap' }}>
-      {step > 1 ? <Button title="Voltar" variant="secondary" style={{ flex: 1 }} onPress={() => setStep(step - 1)} /> : null}
-      <Button title={nextLabel} style={{ flex: 1 }} loading={loading} disabled={disabled} onPress={onNext} />
-    </Row>
-  );
+  const navProps = { step, loading, onBack: () => setStep(step - 1) };
 
   return (
     <Screen edges={[]}>
@@ -137,14 +144,14 @@ export default function TrainerRegisterScreen() {
           <Input label="E-mail" autoCapitalize="none" keyboardType="email-address" {...pp('email')} />
           <Input label="Telefone" keyboardType="phone-pad" {...pp('phone')} />
           <Input label="CPF" keyboardType="number-pad" {...pp('cpf')} />
-          <Input label="Data de nascimento (AAAA-MM-DD, opcional)" {...pp('birthDate')} />
+          <DateField label="Data de nascimento (opcional)" optional maximumDate={new Date()} value={personal.birthDate} onChange={(v) => setPersonal((p) => ({ ...p, birthDate: v }))} />
           <LegalConsents
             terms={personal.acceptTermsOfUse}
             privacy={personal.acceptPrivacyPolicy}
             onTerms={(v) => setPersonal((p) => ({ ...p, acceptTermsOfUse: v }))}
             onPrivacy={(v) => setPersonal((p) => ({ ...p, acceptPrivacyPolicy: v }))}
           />
-          <Nav onNext={submitPersonal} />
+          <StepNav {...navProps} onNext={submitPersonal} />
         </Section>
       ) : null}
 
@@ -155,7 +162,7 @@ export default function TrainerRegisterScreen() {
           <Input label="Bio" multiline {...pr('bio')} />
           <Input label="CREF (opcional)" {...pr('cref')} />
           <Input label="Instagram (opcional)" autoCapitalize="none" {...pr('instagram')} />
-          <Nav onNext={submitProfessional} />
+          <StepNav {...navProps} onNext={submitProfessional} />
         </Section>
       ) : null}
 
@@ -167,7 +174,7 @@ export default function TrainerRegisterScreen() {
           </Row>
           <Input label="Cidade" {...pa('city')} />
           <Input label="Rua / Logradouro" {...pa('street')} />
-          <Nav onNext={submitAddress} />
+          <StepNav {...navProps} onNext={submitAddress} />
         </Section>
       ) : null}
 
@@ -192,7 +199,7 @@ export default function TrainerRegisterScreen() {
               </Card>
             );
           })}
-          <Nav onNext={submitPlan} disabled={!plan || !price || !plan?.isAvailableForPurchase} />
+          <StepNav {...navProps} onNext={submitPlan} disabled={!plan || !price || !plan?.isAvailableForPurchase} />
         </Section>
       ) : null}
 
@@ -222,9 +229,19 @@ export default function TrainerRegisterScreen() {
           </Row>
           {appliedCoupon ? <Notice variant="success">{`Cupom ${appliedCoupon} aplicado.`}</Notice> : null}
           <Txt variant="small">Você será levado ao pagamento seguro. A conta é liberada após a confirmação.</Txt>
-          <Nav onNext={pay} nextLabel="Ir para pagamento" />
+          <StepNav {...navProps} onNext={pay} nextLabel="Ir para pagamento" />
         </Section>
       ) : null}
+    </Screen>
+  );
+}
+
+/** Nos apps das lojas o cadastro pago de personal fica no site (ver utils/billing.js). */
+export default function TrainerRegisterScreen() {
+  if (canPurchasePlatformPlan) return <TrainerRegisterScreenFlow />;
+  return (
+    <Screen>
+      <Notice variant="info">{`Cadastro de personal: ${SITE_ONLY_MESSAGE} Depois é só entrar no app com seu e-mail e senha.`}</Notice>
     </Screen>
   );
 }

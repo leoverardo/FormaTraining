@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react';
-import { Alert } from 'react-native';
+
 import { useFocusEffect } from 'expo-router';
 import { CalendarDays } from 'lucide-react-native';
 import { Button, EmptyState, Loading, Screen } from '../components/ui';
 import { AppointmentCard } from '../components/AppointmentCard';
 import { appointmentService } from '../services/appointmentService';
 import { apiErrorMessage } from '../services/api';
+import { showAlert } from '../utils/alert';
 
 export default function StudentAppointments() {
   const [loading, setLoading] = useState(true);
@@ -17,7 +18,7 @@ export default function StudentAppointments() {
       const response = await appointmentService.studentList();
       setItems((response.data.data || []).slice().sort((a, b) => new Date(a.startAt) - new Date(b.startAt)));
     } catch (err) {
-      Alert.alert('Compromissos', apiErrorMessage(err, 'Erro ao carregar compromissos.'));
+      showAlert('Compromissos', apiErrorMessage(err, 'Erro ao carregar compromissos.'));
     } finally {
       setLoading(false);
     }
@@ -31,7 +32,7 @@ export default function StudentAppointments() {
       await appointmentService.studentConfirm(id);
       await load();
     } catch (err) {
-      Alert.alert('Compromissos', apiErrorMessage(err, 'Não foi possível confirmar.'));
+      showAlert('Compromissos', apiErrorMessage(err, 'Não foi possível confirmar.'));
     } finally {
       setConfirmingId(null);
     }

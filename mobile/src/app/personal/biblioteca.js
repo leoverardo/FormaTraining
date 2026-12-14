@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Image, View } from 'react-native';
+import { Image, View } from 'react-native';
 import { Download, Library } from 'lucide-react-native';
 import { Badge, Button, Card, Chips, EmptyState, Input, Loading, Row, Screen, Txt } from '../../components/ui';
 import { exerciseLibraryService } from '../../services/exerciseLibraryService';
 import { apiErrorMessage, resolveMediaUrl } from '../../services/api';
 import { levelFromApi, normalized } from '../../utils/options';
+import { showAlert } from '../../utils/alert';
 
 const levels = [
   { value: 'all', label: 'Todos os níveis' },
@@ -26,7 +27,7 @@ export default function LibraryScreen() {
       const r = await exerciseLibraryService.getAll();
       setItems(r.data.data || []);
     } catch (err) {
-      Alert.alert('Biblioteca', apiErrorMessage(err));
+      showAlert('Biblioteca', apiErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -47,7 +48,7 @@ export default function LibraryScreen() {
       await exerciseLibraryService.duplicateToMyLibrary(item.id);
       setItems((prev) => prev.map((e) => (e.id === item.id ? { ...e, alreadyAdded: true } : e)));
     } catch (err) {
-      Alert.alert('Biblioteca', apiErrorMessage(err, 'Erro ao adicionar exercício.'));
+      showAlert('Biblioteca', apiErrorMessage(err, 'Erro ao adicionar exercício.'));
     } finally {
       setImportingId(null);
     }

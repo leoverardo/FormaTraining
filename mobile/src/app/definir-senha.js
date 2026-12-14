@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Alert } from 'react-native';
+
 import { router, useLocalSearchParams } from 'expo-router';
 import { CheckCircle } from 'lucide-react-native';
 import { Button, Card, Input, Screen, Txt } from '../components/ui';
 import api, { apiErrorMessage } from '../services/api';
 import { useTheme } from '../theme/theme';
+import { showAlert } from '../utils/alert';
 
 /** Abre por link (upcoach://definir-senha?token=...) ou colando o código do e-mail. */
 export default function SetPasswordScreen() {
@@ -17,15 +18,15 @@ export default function SetPasswordScreen() {
   const [done, setDone] = useState(false);
 
   const submit = async () => {
-    if (!token.trim()) { Alert.alert('Definir senha', 'Cole o código (token) recebido por e-mail.'); return; }
-    if (password !== confirm) { Alert.alert('Definir senha', 'As senhas não coincidem.'); return; }
-    if (password.length < 6) { Alert.alert('Definir senha', 'A senha deve ter pelo menos 6 caracteres.'); return; }
+    if (!token.trim()) { showAlert('Definir senha', 'Cole o código (token) recebido por e-mail.'); return; }
+    if (password !== confirm) { showAlert('Definir senha', 'As senhas não coincidem.'); return; }
+    if (password.length < 6) { showAlert('Definir senha', 'A senha deve ter pelo menos 6 caracteres.'); return; }
     setLoading(true);
     try {
       await api.post('/auth/set-password', { token: token.trim(), newPassword: password });
       setDone(true);
     } catch (err) {
-      Alert.alert('Definir senha', apiErrorMessage(err, 'Link inválido ou expirado.'));
+      showAlert('Definir senha', apiErrorMessage(err, 'Link inválido ou expirado.'));
     } finally {
       setLoading(false);
     }

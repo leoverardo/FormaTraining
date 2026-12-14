@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert } from 'react-native';
+
 import { router } from 'expo-router';
 import { Button, Input, Screen, Section, Txt } from '../components/ui';
 import { SelectField, SwitchField } from '../components/forms';
@@ -7,6 +7,7 @@ import { LegalConsents } from '../components/LegalConsents';
 import { authService } from '../services/authService';
 import { apiErrorMessage } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
+import { showAlert } from '../utils/alert';
 
 const empty = {
   fullName: '', email: '', password: '', phone: '', city: '', state: '', goal: '', interests: '', trainingLevel: '',
@@ -21,15 +22,15 @@ export default function StudentRegisterScreen() {
   const set = (field) => (v) => setForm((p) => ({ ...p, [field]: v }));
 
   const submit = async () => {
-    if (!form.fullName.trim() || !form.email.trim() || !form.password) { Alert.alert('Cadastro', 'Preencha nome, e-mail e senha.'); return; }
-    if (!form.acceptTermsOfUse || !form.acceptPrivacyPolicy) { Alert.alert('Cadastro', 'Aceite os Termos de Uso e a Política de Privacidade.'); return; }
+    if (!form.fullName.trim() || !form.email.trim() || !form.password) { showAlert('Cadastro', 'Preencha nome, e-mail e senha.'); return; }
+    if (!form.acceptTermsOfUse || !form.acceptPrivacyPolicy) { showAlert('Cadastro', 'Aceite os Termos de Uso e a Política de Privacidade.'); return; }
     setLoading(true);
     try {
       await authService.registerStudent({ ...form, email: form.email.trim() });
       await login(form.email.trim(), form.password);
       router.replace('/');
     } catch (err) {
-      Alert.alert('Cadastro', apiErrorMessage(err, 'Falha ao criar conta.'));
+      showAlert('Cadastro', apiErrorMessage(err, 'Falha ao criar conta.'));
     } finally {
       setLoading(false);
     }

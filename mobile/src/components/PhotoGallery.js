@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Alert, Image, Pressable, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 import { Camera, Plus, Trash2 } from 'lucide-react-native';
 import { Button, Chips, EmptyState, Input, Row, Section, Txt } from './ui';
 import { FormSheet, ImageField } from './forms';
@@ -8,6 +8,8 @@ import { apiErrorMessage, resolveMediaUrl } from '../services/api';
 import { confirmAction } from '../utils/confirm';
 import { formatDate, todayIso } from '../utils/format';
 import { useTheme } from '../theme/theme';
+import { showAlert } from '../utils/alert';
+import { DateField } from './DateField';
 
 const emptyForm = () => ({ imageUrl: '', description: '', photoDate: todayIso() });
 
@@ -29,22 +31,22 @@ export function PhotoGallery({ photos, onAdd, onDelete, studentId }) {
   const dateOptions = sorted.map((p) => ({ value: p.id, label: formatDate(p.photoDate) }));
 
   const save = async () => {
-    if (!form.imageUrl) { Alert.alert('Foto', 'Selecione uma foto antes de salvar.'); return; }
-    if (form.photoDate && !/^\d{4}-\d{2}-\d{2}$/.test(form.photoDate)) { Alert.alert('Foto', 'Data no formato AAAA-MM-DD.'); return; }
+    if (!form.imageUrl) { showAlert('Foto', 'Selecione uma foto antes de salvar.'); return; }
+    if (form.photoDate && !/^\d{4}-\d{2}-\d{2}$/.test(form.photoDate)) { showAlert('Foto', 'Data inválida.'); return; }
     setSaving(true);
     try {
       await onAdd(form);
       setOpen(false);
       setForm(emptyForm());
     } catch (err) {
-      Alert.alert('Foto', apiErrorMessage(err, 'Erro ao adicionar foto.'));
+      showAlert('Foto', apiErrorMessage(err, 'Erro ao adicionar foto.'));
     } finally {
       setSaving(false);
     }
   };
 
   const remove = (p) => confirmAction('Remover foto', 'Deseja remover esta foto?', async () => {
-    try { await onDelete(p.id); } catch (err) { Alert.alert('Foto', apiErrorMessage(err)); }
+    try { await onDelete(p.id); } catch (err) { showAlert('Foto', apiErrorMessage(err)); }
   });
 
   return (
@@ -96,7 +98,7 @@ export function PhotoGallery({ photos, onAdd, onDelete, studentId }) {
           onUploaded={(m) => setForm((p) => ({ ...p, imageUrl: m.url }))}
           onRemoved={() => setForm((p) => ({ ...p, imageUrl: '' }))}
         />
-        <Input label="Data da foto (AAAA-MM-DD)" value={form.photoDate} onChangeText={(v) => setForm((p) => ({ ...p, photoDate: v }))} />
+        <DateField label="Data da foto" optional maximumDate={new Date()} value={form.photoDate} onChange={(v) => setForm((p) => ({ ...p, photoDate: v }))} />
         <Input label="Descrição (opcional)" value={form.description} onChangeText={(v) => setForm((p) => ({ ...p, description: v }))} />
         <Txt variant="small">Fotos são privadas e visíveis apenas para o aluno e seu personal trainer.</Txt>
       </FormSheet>

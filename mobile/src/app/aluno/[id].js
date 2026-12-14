@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Mail, MessageCircle, Pencil, Plus, Trash2, UserCheck, UserX } from 'lucide-react-native';
 import {
@@ -18,6 +18,7 @@ import { apiErrorMessage } from '../../services/api';
 import { confirmAction } from '../../utils/confirm';
 import { formatDate } from '../../utils/format';
 import { useTheme } from '../../theme/theme';
+import { showAlert } from '../../utils/alert';
 
 const TABS = [
   { value: 'dados', label: 'Dados' },
@@ -51,7 +52,7 @@ function CheckInItem({ studentId, checkIn, onCommented }) {
       setComment('');
       onCommented();
     } catch (err) {
-      Alert.alert('Comentário', apiErrorMessage(err));
+      showAlert('Comentário', apiErrorMessage(err));
     } finally {
       setSending(false);
     }
@@ -112,7 +113,7 @@ export default function TrainerStudentDetail() {
       setPhotos(ph.status === 'fulfilled' ? ph.value.data.data || [] : []);
       setCheckIns(ci.status === 'fulfilled' ? ci.value.data.data || [] : []);
     } catch (err) {
-      Alert.alert('Aluno', apiErrorMessage(err, 'Não foi possível abrir este aluno.'));
+      showAlert('Aluno', apiErrorMessage(err, 'Não foi possível abrir este aluno.'));
       router.back();
     } finally {
       setLoading(false);
@@ -128,7 +129,7 @@ export default function TrainerStudentDetail() {
       else await studentService.activate(id);
       await load();
     } catch (err) {
-      Alert.alert('Aluno', apiErrorMessage(err, 'Erro ao atualizar status.'));
+      showAlert('Aluno', apiErrorMessage(err, 'Erro ao atualizar status.'));
     } finally {
       setBusy(false);
     }
@@ -139,7 +140,7 @@ export default function TrainerStudentDetail() {
       await studentService.delete(id);
       router.back();
     } catch (err) {
-      Alert.alert('Aluno', apiErrorMessage(err, 'Erro ao remover aluno.'));
+      showAlert('Aluno', apiErrorMessage(err, 'Erro ao remover aluno.'));
     }
   });
 
@@ -153,7 +154,7 @@ export default function TrainerStudentDetail() {
         router.push('/trainer/messages');
       }
     } catch (err) {
-      Alert.alert('Mensagens', apiErrorMessage(err));
+      showAlert('Mensagens', apiErrorMessage(err));
     }
   };
 
@@ -164,7 +165,7 @@ export default function TrainerStudentDetail() {
       const r = await progressService.getByStudent(id);
       setProgress(r.data.data || []);
     } catch (err) {
-      Alert.alert('Progresso', apiErrorMessage(err));
+      showAlert('Progresso', apiErrorMessage(err));
     }
   };
 
@@ -173,7 +174,7 @@ export default function TrainerStudentDetail() {
       await progressService.deleteForStudent(id, pid);
       setProgress((prev) => prev.filter((p) => p.id !== pid));
     } catch (err) {
-      Alert.alert('Progresso', apiErrorMessage(err));
+      showAlert('Progresso', apiErrorMessage(err));
     }
   });
 
@@ -194,14 +195,14 @@ export default function TrainerStudentDetail() {
   };
 
   const saveEdit = async () => {
-    if (!editForm.name.trim()) { Alert.alert('Aluno', 'Informe o nome.'); return; }
+    if (!editForm.name.trim()) { showAlert('Aluno', 'Informe o nome.'); return; }
     setSavingEdit(true);
     try {
       await studentService.update(id, editForm);
       setEditOpen(false);
       await load();
     } catch (err) {
-      Alert.alert('Aluno', apiErrorMessage(err));
+      showAlert('Aluno', apiErrorMessage(err));
     } finally {
       setSavingEdit(false);
     }
@@ -210,9 +211,9 @@ export default function TrainerStudentDetail() {
   const resendAccess = async () => {
     try {
       await studentService.resendAccessEmail(id);
-      Alert.alert('Acesso', 'E-mail de acesso reenviado!');
+      showAlert('Acesso', 'E-mail de acesso reenviado!');
     } catch (err) {
-      Alert.alert('Acesso', apiErrorMessage(err));
+      showAlert('Acesso', apiErrorMessage(err));
     }
   };
 

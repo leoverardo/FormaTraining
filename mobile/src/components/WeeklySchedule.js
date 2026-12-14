@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Plus, Trash2 } from 'lucide-react-native';
 import { Button, Card, Input, Loading, Row, Txt } from './ui';
 import { FormSheet, SelectField } from './forms';
@@ -9,6 +9,7 @@ import { apiErrorMessage } from '../services/api';
 import { confirmAction } from '../utils/confirm';
 import { weekDays } from '../utils/options';
 import { useTheme } from '../theme/theme';
+import { showAlert } from '../utils/alert';
 
 /** Rotina semanal por aluno. Também usada dentro do detalhe do aluno (studentId fixo). */
 export function WeeklySchedule({ studentId }) {
@@ -29,26 +30,26 @@ export function WeeklySchedule({ studentId }) {
   useEffect(() => {
     setLoading(true);
     Promise.all([workoutService.getAll().then((r) => setWorkouts(r.data.data || [])), loadSchedule()])
-      .catch((err) => Alert.alert('Rotina', apiErrorMessage(err)))
+      .catch((err) => showAlert('Rotina', apiErrorMessage(err)))
       .finally(() => setLoading(false));
   }, [loadSchedule]);
 
   const add = async () => {
-    if (!form.workoutId) { Alert.alert('Rotina', 'Selecione um treino.'); return; }
+    if (!form.workoutId) { showAlert('Rotina', 'Selecione um treino.'); return; }
     setSaving(true);
     try {
       await scheduleService.create(studentId, { workoutId: form.workoutId, dayOfWeek: form.dayOfWeek, notes: form.notes });
       setAdding(false);
       await loadSchedule();
     } catch (err) {
-      Alert.alert('Rotina', apiErrorMessage(err));
+      showAlert('Rotina', apiErrorMessage(err));
     } finally {
       setSaving(false);
     }
   };
 
   const remove = (s) => confirmAction('Remover treino', `Remover "${s.workoutName}" da rotina?`, async () => {
-    try { await scheduleService.delete(s.id); await loadSchedule(); } catch (err) { Alert.alert('Rotina', apiErrorMessage(err)); }
+    try { await scheduleService.delete(s.id); await loadSchedule(); } catch (err) { showAlert('Rotina', apiErrorMessage(err)); }
   });
 
   if (loading) return <Loading full={false} />;

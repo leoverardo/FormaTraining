@@ -17,8 +17,21 @@ function RootNavigator() {
   // em vez de ficar parado numa rota que deixou de existir.
   // Telas que funcionam sem login (cadastro, links de e-mail, páginas públicas e legais).
   const publicRoutes = ['login', 'cadastro', 'cadastro-aluno', 'definir-senha', 'pagamento', 'legal', 'p'];
+  // Telas só para quem não entrou: com sessão ativa, levam para a área do perfil.
+  const guestOnlyRoutes = ['login', 'cadastro', 'cadastro-aluno', 'definir-senha', 'pagamento'];
   useEffect(() => {
-    if (!loading && !user && !publicRoutes.includes(segments[0])) router.replace('/login');
+    if (loading) return;
+    if (!user) {
+      if (!publicRoutes.includes(segments[0])) router.replace('/login');
+      return;
+    }
+    // "/" ou tela de visitante: manda para a área do perfil (equivale ao HomeRedirect do web).
+    // Feito aqui, e não com <Redirect> no index, porque o Redirect se perdia quando o
+    // Stack.Protected já estava redirecionando (ex.: abrir /login com a sessão salva).
+    if (segments.length === 0 || guestOnlyRoutes.includes(segments[0])) {
+      const home = isOwner ? '/owner' : isTrainer ? '/trainer' : isLinkedStudent ? '/student' : '/explore';
+      router.replace(home);
+    }
   }, [loading, user, segments]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // API respondeu "assinatura necessária": leva o personal para a tela de assinatura (uma vez por vez).
@@ -48,13 +61,14 @@ function RootNavigator() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
       <Stack.Screen name="index" />
 
-      <Stack.Protected guard={!user}>
-        <Stack.Screen name="login" />
-        <Stack.Screen name="cadastro" options={{ ...detailHeader, title: 'Cadastro de personal' }} />
-        <Stack.Screen name="cadastro-aluno" options={{ ...detailHeader, title: 'Criar conta de aluno' }} />
-        <Stack.Screen name="definir-senha" options={{ ...detailHeader, title: 'Definir senha' }} />
-        <Stack.Screen name="pagamento" options={{ ...detailHeader, title: 'Pagamento' }} />
-      </Stack.Protected>
+      {/* Telas de visitante: sem Stack.Protected de propósito. Com a sessão salva, abrir uma
+          delas pela URL deixava o Stack sem nenhuma tela (página em branco); o efeito acima
+          já leva quem está logado para a sua área. */}
+      <Stack.Screen name="login" />
+      <Stack.Screen name="cadastro" options={{ ...detailHeader, title: 'Cadastro de personal' }} />
+      <Stack.Screen name="cadastro-aluno" options={{ ...detailHeader, title: 'Criar conta de aluno' }} />
+      <Stack.Screen name="definir-senha" options={{ ...detailHeader, title: 'Definir senha' }} />
+      <Stack.Screen name="pagamento" options={{ ...detailHeader, title: 'Pagamento' }} />
 
       <Stack.Screen name="legal/[doc]" options={{ ...detailHeader, title: 'Documento' }} />
       <Stack.Screen name="p/[slug]" options={{ ...detailHeader, title: 'Personal' }} />

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Alert } from 'react-native';
+
 import { Button, Input, Loading, Notice, Screen, Section, Txt } from '../../components/ui';
 import { SelectField, SwitchField } from '../../components/forms';
 import { anamnesisService } from '../../services/anamnesisService';
 import { apiErrorMessage } from '../../services/api';
+import { showAlert } from '../../utils/alert';
 
 const empty = {
   mainGoal: '', trainingExperience: '', injuries: '', healthRestrictions: '', availableDaysPerWeek: '', trainingLocation: '',
@@ -76,9 +77,9 @@ export default function AnamnesisScreen() {
         stressLevel: form.stressLevel ? parseInt(form.stressLevel, 10) : null,
       });
       setHasExisting(true);
-      Alert.alert('Perfil de treino', 'Informações salvas com sucesso!');
+      showAlert('Perfil de treino', 'Informações salvas com sucesso!');
     } catch (err) {
-      Alert.alert('Perfil de treino', apiErrorMessage(err, 'Erro ao salvar.'));
+      showAlert('Perfil de treino', apiErrorMessage(err, 'Erro ao salvar.'));
     } finally {
       setSaving(false);
     }

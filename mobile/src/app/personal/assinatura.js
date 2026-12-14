@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { useLocalSearchParams } from 'expo-router';
 import { Badge, Button, Card, Chips, Input, Loading, Notice, Screen, Txt } from '../../components/ui';
@@ -9,6 +9,8 @@ import { paymentService } from '../../services/paymentService';
 import { apiErrorMessage } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { money } from '../../utils/options';
+import { showAlert } from '../../utils/alert';
+import { canPurchasePlatformPlan, SITE_ONLY_MESSAGE } from '../../utils/billing';
 
 const cycles = [
   { value: 1, label: 'Mensal', api: 'Monthly', months: 1, name: 'mês' },
@@ -49,7 +51,7 @@ function SubscriptionContent({ blockedMessage }) {
       await load();
       await refreshMe?.();
     } catch (err) {
-      Alert.alert('Assinatura', apiErrorMessage(err, err.message || 'Erro ao gerar checkout.'));
+      showAlert('Assinatura', apiErrorMessage(err, err.message || 'Erro ao gerar checkout.'));
     } finally {
       setBusyPlan(null);
     }
@@ -68,8 +70,11 @@ function SubscriptionContent({ blockedMessage }) {
           <Txt variant="muted">Status: {statusLabel[sub.status] || sub.status}</Txt>
           {sub.billingCycle ? <Txt variant="muted">Ciclo: {cycleLabel[sub.billingCycle] || sub.billingCycle}</Txt> : null}
         </Card>
-      ) : <Notice variant="info">Nenhuma assinatura encontrada. Escolha um plano abaixo.</Notice>}
+      ) : <Notice variant="info">{canPurchasePlatformPlan ? 'Nenhuma assinatura encontrada. Escolha um plano abaixo.' : 'Nenhuma assinatura encontrada.'}</Notice>}
 
+      {!canPurchasePlatformPlan ? <Notice variant="info">{SITE_ONLY_MESSAGE}</Notice> : null}
+      {canPurchasePlatformPlan ? (
+      <>
       <Txt variant="strong">{sub ? 'Trocar de plano' : 'Escolher plano'}</Txt>
       <Chips options={cycles} value={cycle} onChange={setCycle} />
       <Input placeholder="Cupom de desconto (opcional)" autoCapitalize="characters" value={coupon} onChangeText={setCoupon} />
@@ -99,6 +104,8 @@ function SubscriptionContent({ blockedMessage }) {
         );
       })}
       <Txt variant="small">O pagamento é concluído em uma página segura do provedor de pagamento.</Txt>
+      </>
+      ) : null}
     </View>
   );
 }

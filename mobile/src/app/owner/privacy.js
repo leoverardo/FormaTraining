@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { Badge, Button, Card, Loading, Row, Screen, Section, Title, Txt } from '../../components/ui';
 import { privacyService } from '../../services/privacyService';
 import { apiErrorMessage } from '../../services/api';
 import { formatDate } from '../../utils/format';
+import { showAlert } from '../../utils/alert';
 
 const statusVariant = { Pending: 'warning', InProgress: 'info', Completed: 'success', Rejected: 'danger', Open: 'warning', Resolved: 'success' };
 
@@ -26,7 +27,7 @@ export default function OwnerPrivacyScreen() {
 
   const setStatus = async (req, status) => {
     setBusyId(req.id);
-    try { await privacyService.ownerUpdateRequestStatus(req.id, { status }); await load(); } catch (err) { Alert.alert('LGPD', apiErrorMessage(err)); } finally { setBusyId(null); }
+    try { await privacyService.ownerUpdateRequestStatus(req.id, { status }); await load(); } catch (err) { showAlert('LGPD', apiErrorMessage(err)); } finally { setBusyId(null); }
   };
 
   if (loading) return <Loading />;

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Alert } from 'react-native';
+
 import { CalendarDays } from 'lucide-react-native';
 import { Chips, EmptyState, Loading, Screen, Txt } from '../../components/ui';
 import { WeeklySchedule } from '../../components/WeeklySchedule';
 import { studentService } from '../../services/studentService';
 import { apiErrorMessage } from '../../services/api';
+import { showAlert } from '../../utils/alert';
 
 export default function ScheduleScreen() {
   const [students, setStudents] = useState([]);
@@ -14,7 +15,7 @@ export default function ScheduleScreen() {
   useEffect(() => {
     studentService.getAll()
       .then((r) => setStudents((r.data.data || []).filter((s) => s.status === 'Active')))
-      .catch((err) => Alert.alert('Rotina', apiErrorMessage(err)))
+      .catch((err) => showAlert('Rotina', apiErrorMessage(err)))
       .finally(() => setLoading(false));
   }, []);
 

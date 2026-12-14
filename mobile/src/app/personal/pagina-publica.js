@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Image, Linking, Share, View } from 'react-native';
+import { Image, Linking, Share, View } from 'react-native';
 import { ExternalLink, Share2 } from 'lucide-react-native';
 import { Badge, Button, Card, Input, Loading, Row, Screen, Section, Txt } from '../../components/ui';
 import { ImageField, SwitchField } from '../../components/forms';
@@ -7,6 +7,7 @@ import { publicPageService } from '../../services/publicPageService';
 import { MediaCategory } from '../../services/uploadService';
 import { apiErrorMessage, resolveMediaUrl } from '../../services/api';
 import { useTheme } from '../../theme/theme';
+import { showAlert } from '../../utils/alert';
 
 const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL || 'http://localhost:5173').replace(/\/$/, '');
 
@@ -28,7 +29,7 @@ function mapResponse(p) {
 }
 
 const confirmPublish = () => new Promise((resolve) => {
-  Alert.alert(
+  showAlert(
     'Ativar página pública',
     'Ao ativar, seu perfil poderá ser exibido publicamente e listado na busca de trainers, conforme as informações selecionadas. Deseja continuar?',
     [{ text: 'Cancelar', style: 'cancel', onPress: () => resolve(false) }, { text: 'Ativar', onPress: () => resolve(true) }],
@@ -51,7 +52,7 @@ export default function PublicPageScreen() {
       setInitialEnabled(mapped.publicPageEnabled);
       setDirty(false);
     } catch (err) {
-      Alert.alert('Página pública', apiErrorMessage(err));
+      showAlert('Página pública', apiErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -73,9 +74,9 @@ export default function PublicPageScreen() {
       setForm(mapped);
       setInitialEnabled(mapped.publicPageEnabled);
       setDirty(false);
-      Alert.alert('Página pública', 'Página pública atualizada!');
+      showAlert('Página pública', 'Página pública atualizada!');
     } catch (err) {
-      Alert.alert('Página pública', apiErrorMessage(err, 'Erro ao salvar página pública.'));
+      showAlert('Página pública', apiErrorMessage(err, 'Erro ao salvar página pública.'));
     } finally {
       setSaving(false);
     }

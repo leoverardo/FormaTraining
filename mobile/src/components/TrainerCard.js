@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Alert } from 'react-native';
+
 import { router } from 'expo-router';
 import { Badge, Button, Card, Row, Txt } from './ui';
 import { exploreService } from '../services/exploreService';
 import { apiErrorMessage } from '../services/api';
+import { showAlert } from '../utils/alert';
 
 /** Card de personal no Explorar, com seguir/salvar. */
 export function TrainerCard({ trainer, onChange }) {
@@ -22,7 +23,7 @@ export function TrainerCard({ trainer, onChange }) {
         onChange?.({ ...trainer, isSavedByCurrentUser: !trainer.isSavedByCurrentUser });
       }
     } catch (err) {
-      Alert.alert('Personais', apiErrorMessage(err));
+      showAlert('Personais', apiErrorMessage(err));
     } finally {
       setBusy(false);
     }

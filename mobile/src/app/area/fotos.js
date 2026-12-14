@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert } from 'react-native';
+
 import { Loading, Screen } from '../../components/ui';
 import { PhotoGallery } from '../../components/PhotoGallery';
 import { progressService } from '../../services/progressService';
 import { apiErrorMessage } from '../../services/api';
+import { showAlert } from '../../utils/alert';
 
 export default function StudentPhotosScreen() {
   const [photos, setPhotos] = useState([]);
@@ -14,7 +15,7 @@ export default function StudentPhotosScreen() {
       const r = await progressService.getOwnPhotos();
       setPhotos(r.data.data || []);
     } catch (err) {
-      Alert.alert('Fotos', apiErrorMessage(err));
+      showAlert('Fotos', apiErrorMessage(err));
     } finally {
       setLoading(false);
     }

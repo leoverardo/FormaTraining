@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Share } from 'react-native';
+import { Share } from 'react-native';
 import { Download, FileDown, Trash2 } from 'lucide-react-native';
 import { Badge, Button, Card, Loading, Notice, Row, Screen, Section, Txt } from '../components/ui';
 import { SwitchField } from '../components/forms';
@@ -7,6 +7,7 @@ import { privacyService } from '../services/privacyService';
 import api, { apiErrorMessage } from '../services/api';
 import { confirmAction } from '../utils/confirm';
 import { formatDateTime } from '../utils/format';
+import { showAlert } from '../utils/alert';
 
 const requestType = { DataExport: 'Exportação de dados', AccountDeletion: 'Exclusão de conta', Access: 'Acesso', Correction: 'Correção' };
 const requestStatus = { Pending: ['Pendente', 'warning'], InProgress: ['Em andamento', 'info'], Completed: ['Concluída', 'success'], Rejected: ['Rejeitada', 'danger'], Cancelled: ['Cancelada', 'gray'] };
@@ -33,7 +34,7 @@ export default function PrivacyScreen() {
 
   const run = async (key, fn, ok) => {
     setBusy(key);
-    try { await fn(); if (ok) Alert.alert('Privacidade', ok); await load(); } catch (err) { Alert.alert('Privacidade', apiErrorMessage(err)); } finally { setBusy(''); }
+    try { await fn(); if (ok) showAlert('Privacidade', ok); await load(); } catch (err) { showAlert('Privacidade', apiErrorMessage(err)); } finally { setBusy(''); }
   };
 
   const toggle = (c, v) => {
@@ -94,7 +95,7 @@ export default function PrivacyScreen() {
           );
         })}
       </Section>
-      <Notice variant="info">Você também pode ler a Política de Privacidade e os Termos de Uso em "Mais".</Notice>
+      <Notice variant="info">Você também pode ler a Política de Privacidade e os Termos de Uso em “Mais”.</Notice>
     </Screen>
   );
 }

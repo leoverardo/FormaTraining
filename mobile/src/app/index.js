@@ -1,12 +1,7 @@
-import { Redirect } from 'expo-router';
-import { useAuth } from '../contexts/AuthContext';
+import { Loading } from '../components/ui';
 
-// Equivalente ao HomeRedirect do web: manda cada perfil para sua área.
+// O redirecionamento de "/" para a área de cada perfil (equivalente ao HomeRedirect do web)
+// fica no _layout.js, junto com o das telas de login e cadastro.
 export default function Index() {
-  const { user, isTrainer, isOwner, isLinkedStudent } = useAuth();
-  if (!user) return <Redirect href="/login" />;
-  if (isOwner) return <Redirect href="/owner" />;
-  if (isTrainer) return <Redirect href="/trainer" />;
-  if (isLinkedStudent) return <Redirect href="/student" />;
-  return <Redirect href="/explore" />;
+  return <Loading />;
 }

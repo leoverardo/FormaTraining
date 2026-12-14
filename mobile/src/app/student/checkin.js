@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, Switch, View } from 'react-native';
+import { Switch, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { CalendarCheck } from 'lucide-react-native';
 import {
@@ -10,6 +10,7 @@ import { checkInService } from '../../services/checkInService';
 import { apiErrorMessage } from '../../services/api';
 import { formatDate, toNumberOrNull } from '../../utils/format';
 import { useTheme } from '../../theme/theme';
+import { showAlert } from '../../utils/alert';
 
 const empty = {
   weight: '', moodLevel: 3, energyLevel: 3, sleepQuality: 3, dietAdherence: 3, trainingAdherence: 3,
@@ -62,11 +63,11 @@ export default function StudentCheckIn() {
       };
       if (currentWeek) await checkInService.update(currentWeek.id, payload);
       else await checkInService.create(payload);
-      Alert.alert('Tudo certo!', 'Seu personal já pode acompanhar sua semana.');
+      showAlert('Tudo certo!', 'Seu personal já pode acompanhar sua semana.');
       setEditing(false);
       await load();
     } catch (err) {
-      Alert.alert('Check-in', apiErrorMessage(err, 'Erro ao salvar o check-in.'));
+      showAlert('Check-in', apiErrorMessage(err, 'Erro ao salvar o check-in.'));
     } finally {
       setSaving(false);
     }

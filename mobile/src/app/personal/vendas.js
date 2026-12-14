@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { Pencil, Plus, ShoppingBag } from 'lucide-react-native';
 import { Badge, Button, Card, Chips, EmptyState, Input, Loading, Row, Screen, Stat, Txt } from '../../components/ui';
 import { FormSheet, SelectField, SwitchField } from '../../components/forms';
@@ -7,6 +7,7 @@ import { serviceSalesService } from '../../services/serviceSalesService';
 import { apiErrorMessage } from '../../services/api';
 import { formatDate } from '../../utils/format';
 import { money } from '../../utils/options';
+import { showAlert } from '../../utils/alert';
 
 const initialForm = { title: '', description: '', price: '', billingType: 'OneTime', durationDays: '', isActive: true, isPublic: true, displayOrder: '0' };
 const billingOptions = [{ value: 'OneTime', label: 'Pagamento único' }, { value: 'MonthlyRecurring', label: 'Mensal recorrente' }];
@@ -36,7 +37,7 @@ export default function SalesScreen() {
       setOrders(or.data.data || []);
       setSummary(s.data.data || null);
     } catch (err) {
-      Alert.alert('Comercial', apiErrorMessage(err));
+      showAlert('Comercial', apiErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -56,7 +57,7 @@ export default function SalesScreen() {
 
   const save = async () => {
     const price = Number(String(form.price).replace(',', '.'));
-    if (!form.title.trim() || !(price > 0)) { Alert.alert('Oferta', 'Informe título e preço válido.'); return; }
+    if (!form.title.trim() || !(price > 0)) { showAlert('Oferta', 'Informe título e preço válido.'); return; }
     setSaving(true);
     try {
       const payload = { ...form, price, durationDays: form.durationDays ? Number(form.durationDays) : null, displayOrder: Number(form.displayOrder || 0) };
@@ -65,7 +66,7 @@ export default function SalesScreen() {
       setEditing(null);
       await load();
     } catch (err) {
-      Alert.alert('Oferta', apiErrorMessage(err, 'Erro ao salvar oferta.'));
+      showAlert('Oferta', apiErrorMessage(err, 'Erro ao salvar oferta.'));
     } finally {
       setSaving(false);
     }
@@ -73,7 +74,7 @@ export default function SalesScreen() {
 
   const toggle = async (item) => {
     setBusyId(item.id);
-    try { await serviceSalesService.updateOfferStatus(item.id, !item.isActive); await load(); } catch (err) { Alert.alert('Oferta', apiErrorMessage(err)); } finally { setBusyId(null); }
+    try { await serviceSalesService.updateOfferStatus(item.id, !item.isActive); await load(); } catch (err) { showAlert('Oferta', apiErrorMessage(err)); } finally { setBusyId(null); }
   };
 
   const set = (field) => (v) => setForm((p) => ({ ...p, [field]: v }));

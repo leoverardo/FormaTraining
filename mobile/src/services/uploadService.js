@@ -22,7 +22,7 @@ export const uploadService = {
     form.append('category', String(category));
     if (options.studentId) form.append('studentId', options.studentId);
     if (options.isPublic !== undefined) form.append('isPublic', String(options.isPublic));
-    return api.post('/media/upload', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+    return api.post('/media/upload', form, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 5 * 60 * 1000 });
   },
   delete: (id) => api.delete(`/media/${id}`),
 };

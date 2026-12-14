@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { ArrowDownRight, ArrowUpRight, Minus, Plus, TrendingUp } from 'lucide-react-native';
 import { Button, EmptyState, Loading, Row, Screen, Section, Title, Txt } from '../../components/ui';
@@ -9,6 +9,7 @@ import { apiErrorMessage } from '../../services/api';
 import { formatCalendarDate } from '../../utils/format';
 import { confirmAction } from '../../utils/confirm';
 import { useTheme } from '../../theme/theme';
+import { showAlert } from '../../utils/alert';
 
 const diffFormat = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'exceptZero' });
 
@@ -51,7 +52,7 @@ export default function StudentProgress() {
       setAdding(false);
       await load();
     } catch (err) {
-      Alert.alert('Progresso', apiErrorMessage(err, 'Erro ao salvar o registro.'));
+      showAlert('Progresso', apiErrorMessage(err, 'Erro ao salvar o registro.'));
     }
   };
 
@@ -60,7 +61,7 @@ export default function StudentProgress() {
       await progressService.deleteOwn(id);
       setRecords((prev) => prev.filter((r) => r.id !== id));
     } catch (err) {
-      Alert.alert('Progresso', apiErrorMessage(err));
+      showAlert('Progresso', apiErrorMessage(err));
     }
   });
 

@@ -34,7 +34,8 @@
           "photosPermission": "O UpCoach usa suas fotos para registrar sua evolução e publicar conteúdos.",
           "cameraPermission": "O UpCoach usa a câmera para fotos de progresso e check-ins."
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "scheme": "upcoach"
   }

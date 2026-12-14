@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { ChevronDown, ChevronUp, ClipboardList, Pencil, Plus, Trash2 } from 'lucide-react-native';
 import {
@@ -12,6 +12,7 @@ import { apiErrorMessage } from '../../services/api';
 import { confirmAction } from '../../utils/confirm';
 import { levelFromApi, levelOptions } from '../../utils/options';
 import { useTheme } from '../../theme/theme';
+import { showAlert } from '../../utils/alert';
 
 const emptyWorkout = { name: '', goal: '', level: 1, description: '', status: 1 };
 const statusOptions = [{ value: 1, label: 'Ativo' }, { value: 2, label: 'Inativo' }];
@@ -34,7 +35,7 @@ export default function WorkoutsScreen() {
       setWorkouts(w.data.data || []);
       setExercises(e.data.data || []);
     } catch (err) {
-      Alert.alert('Treinos', apiErrorMessage(err));
+      showAlert('Treinos', apiErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -53,7 +54,7 @@ export default function WorkoutsScreen() {
   };
 
   const saveWorkout = async () => {
-    if (!form.name.trim()) { Alert.alert('Treino', 'Informe o nome do treino.'); return; }
+    if (!form.name.trim()) { showAlert('Treino', 'Informe o nome do treino.'); return; }
     setSaving(true);
     try {
       if (editing === 'new') await workoutService.create(form);
@@ -61,14 +62,14 @@ export default function WorkoutsScreen() {
       setEditing(null);
       await load();
     } catch (err) {
-      Alert.alert('Treino', apiErrorMessage(err));
+      showAlert('Treino', apiErrorMessage(err));
     } finally {
       setSaving(false);
     }
   };
 
   const addExercise = async () => {
-    if (!exForm.exerciseId) { Alert.alert('Exercício', 'Selecione um exercício.'); return; }
+    if (!exForm.exerciseId) { showAlert('Exercício', 'Selecione um exercício.'); return; }
     setSaving(true);
     try {
       await workoutService.addExercise(addTo.id, {
@@ -81,18 +82,18 @@ export default function WorkoutsScreen() {
       setAddTo(null);
       await load();
     } catch (err) {
-      Alert.alert('Exercício', apiErrorMessage(err));
+      showAlert('Exercício', apiErrorMessage(err));
     } finally {
       setSaving(false);
     }
   };
 
   const removeExercise = (w, we) => confirmAction('Remover exercício', `Remover "${we.exercise?.name}" de ${w.name}?`, async () => {
-    try { await workoutService.removeExercise(w.id, we.id); await load(); } catch (err) { Alert.alert('Treino', apiErrorMessage(err)); }
+    try { await workoutService.removeExercise(w.id, we.id); await load(); } catch (err) { showAlert('Treino', apiErrorMessage(err)); }
   });
 
   const removeWorkout = (w) => confirmAction('Excluir treino', `Deseja excluir "${w.name}"?`, async () => {
-    try { await workoutService.delete(w.id); await load(); } catch (err) { Alert.alert('Treino', apiErrorMessage(err)); }
+    try { await workoutService.delete(w.id); await load(); } catch (err) { showAlert('Treino', apiErrorMessage(err)); }
   }, 'Excluir');
 
   const set = (field) => (v) => setForm((p) => ({ ...p, [field]: v }));
@@ -164,7 +165,7 @@ export default function WorkoutsScreen() {
 
       <FormSheet visible={!!addTo} title={`Adicionar exercício · ${addTo?.name || ''}`} onClose={() => setAddTo(null)} onSubmit={addExercise} saving={saving} submitLabel="Adicionar">
         {exercises.length === 0 ? (
-          <Txt variant="muted">Você ainda não tem exercícios. Cadastre em "Meus exercícios" ou importe da biblioteca base.</Txt>
+          <Txt variant="muted">Você ainda não tem exercícios. Cadastre em “Meus exercícios” ou importe da biblioteca base.</Txt>
         ) : (
           <SelectField label="Exercício" options={exercises.map((e) => ({ value: e.id, label: e.name }))} value={exForm.exerciseId} onChange={setEx('exerciseId')} />
         )}

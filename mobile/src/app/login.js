@@ -6,6 +6,7 @@ import { Button, Card, Input, Screen, Txt } from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
 import { apiErrorMessage } from '../services/api';
 import { useTheme } from '../theme/theme';
+import { canPurchasePlatformPlan } from '../utils/billing';
 
 const brandIcon = require('../../assets/brand-icon.png');
 
@@ -73,10 +74,12 @@ export default function LoginScreen() {
         <Card style={{ gap: 10 }}>
           <Txt variant="strong">Ainda não tem conta?</Txt>
           <Button variant="outline" title="Sou aluno — criar conta" onPress={() => router.push('/cadastro-aluno')} />
-          <Button variant="outline" title="Sou personal — começar agora" onPress={() => router.push('/cadastro')} />
+          {canPurchasePlatformPlan
+            ? <Button variant="outline" title="Sou personal — começar agora" onPress={() => router.push('/cadastro')} />
+            : <Txt variant="small" style={{ textAlign: 'center' }}>Personal: o cadastro e a assinatura são feitos pelo site do Forma Training. Depois é só entrar aqui com seu e-mail e senha.</Txt>}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 14 }}>
             <Txt variant="link" onPress={() => router.push('/definir-senha')}>Definir senha</Txt>
-            <Txt variant="link" onPress={() => router.push('/pagamento')}>Status do pagamento</Txt>
+            {canPurchasePlatformPlan ? <Txt variant="link" onPress={() => router.push('/pagamento')}>Status do pagamento</Txt> : null}
             <Txt variant="link" onPress={() => router.push('/legal/termos')}>Termos</Txt>
             <Txt variant="link" onPress={() => router.push('/legal/privacidade')}>Privacidade</Txt>
           </View>

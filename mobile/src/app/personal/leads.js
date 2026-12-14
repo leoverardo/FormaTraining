@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
 import { Inbox, UserPlus } from 'lucide-react-native';
 import { Button, Card, Chips, EmptyState, Loading, Row, Screen, Txt } from '../../components/ui';
 import { trainerService } from '../../services/trainerService';
 import { apiErrorMessage } from '../../services/api';
 import { confirmAction } from '../../utils/confirm';
 import { formatDate } from '../../utils/format';
+import { showAlert } from '../../utils/alert';
 
 const statusOptions = [
   { value: 'New', label: 'Novo' },
@@ -25,7 +26,7 @@ export default function LeadsScreen() {
       const r = await trainerService.getLeads();
       setLeads(r.data.data || []);
     } catch (err) {
-      Alert.alert('Leads', apiErrorMessage(err));
+      showAlert('Leads', apiErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -39,7 +40,7 @@ export default function LeadsScreen() {
       await trainerService.updateLeadStatus(lead.id, statusOrder.indexOf(status) + 1);
       setLeads((prev) => prev.map((l) => (l.id === lead.id ? { ...l, status } : l)));
     } catch (err) {
-      Alert.alert('Leads', apiErrorMessage(err, 'Falha ao atualizar status.'));
+      showAlert('Leads', apiErrorMessage(err, 'Falha ao atualizar status.'));
     } finally {
       setBusyId(null);
     }
@@ -49,10 +50,10 @@ export default function LeadsScreen() {
     setBusyId(lead.id);
     try {
       await trainerService.convertLeadToStudent(lead.id);
-      Alert.alert('Leads', 'Lead convertido em aluno.');
+      showAlert('Leads', 'Lead convertido em aluno.');
       await load();
     } catch (err) {
-      Alert.alert('Leads', apiErrorMessage(err, 'Falha ao converter lead.'));
+      showAlert('Leads', apiErrorMessage(err, 'Falha ao converter lead.'));
     } finally {
       setBusyId(null);
     }

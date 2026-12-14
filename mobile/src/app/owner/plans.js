@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Pencil, Plus, Tag, Trash2 } from 'lucide-react-native';
 import { Badge, Button, Card, EmptyState, Input, Loading, Row, Screen, Title, Txt } from '../../components/ui';
@@ -8,6 +8,7 @@ import { platformPlanService } from '../../services/platformPlanService';
 import { apiErrorMessage } from '../../services/api';
 import { confirmAction } from '../../utils/confirm';
 import { money } from '../../utils/options';
+import { showAlert } from '../../utils/alert';
 
 const empty = {
   code: '', name: '', description: '', monthlyPrice: '', maxActiveStudents: '', hasUnlimitedStudents: false,
@@ -26,7 +27,7 @@ export default function PlansScreen() {
       const r = await platformPlanService.getAll();
       setPlans(r.data.data || []);
     } catch (err) {
-      Alert.alert('Planos', apiErrorMessage(err));
+      showAlert('Planos', apiErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -45,8 +46,8 @@ export default function PlansScreen() {
 
   const save = async () => {
     const price = parseFloat(String(form.monthlyPrice).replace(',', '.'));
-    if (!form.name.trim() || Number.isNaN(price)) { Alert.alert('Plano', 'Informe nome e preço mensal.'); return; }
-    if (!form.hasUnlimitedStudents && !parseInt(form.maxActiveStudents, 10)) { Alert.alert('Plano', 'Informe o limite de alunos.'); return; }
+    if (!form.name.trim() || Number.isNaN(price)) { showAlert('Plano', 'Informe nome e preço mensal.'); return; }
+    if (!form.hasUnlimitedStudents && !parseInt(form.maxActiveStudents, 10)) { showAlert('Plano', 'Informe o limite de alunos.'); return; }
     setSaving(true);
     try {
       const payload = {
@@ -60,14 +61,14 @@ export default function PlansScreen() {
       setEditing(null);
       await load();
     } catch (err) {
-      Alert.alert('Plano', apiErrorMessage(err));
+      showAlert('Plano', apiErrorMessage(err));
     } finally {
       setSaving(false);
     }
   };
 
   const remove = (p) => confirmAction('Excluir plano', `Deseja excluir o plano "${p.name}"?`, async () => {
-    try { await platformPlanService.delete(p.id); await load(); } catch (err) { Alert.alert('Plano', apiErrorMessage(err)); }
+    try { await platformPlanService.delete(p.id); await load(); } catch (err) { showAlert('Plano', apiErrorMessage(err)); }
   }, 'Excluir');
 
   const set = (field) => (v) => setForm((p) => ({ ...p, [field]: v }));

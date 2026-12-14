@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { FileText, Pencil, Plus, Trash2 } from 'lucide-react-native';
 import { Badge, Button, EmptyState, Input, Loading, Row, Screen, Txt } from '../../components/ui';
@@ -10,6 +10,7 @@ import { MediaCategory } from '../../services/uploadService';
 import { apiErrorMessage } from '../../services/api';
 import { confirmAction } from '../../utils/confirm';
 import { useAuth } from '../../contexts/AuthContext';
+import { showAlert } from '../../utils/alert';
 
 const empty = { title: '', description: '', imageUrl: '', videoUrl: '', status: 2 };
 const emptyMedia = { coverMediaId: null, videoMediaId: null };
@@ -34,7 +35,7 @@ export default function PostsScreen() {
       const r = await postService.getAll();
       setPosts(r.data.data || []);
     } catch (err) {
-      Alert.alert('Conteúdos', apiErrorMessage(err));
+      showAlert('Conteúdos', apiErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -50,7 +51,7 @@ export default function PostsScreen() {
   };
 
   const save = async () => {
-    if (!form.title.trim()) { Alert.alert('Post', 'Informe o título.'); return; }
+    if (!form.title.trim()) { showAlert('Post', 'Informe o título.'); return; }
     setSaving(true);
     try {
       const payload = { ...form, ...mediaIds };
@@ -59,14 +60,14 @@ export default function PostsScreen() {
       setEditing(null);
       await load();
     } catch (err) {
-      Alert.alert('Post', apiErrorMessage(err));
+      showAlert('Post', apiErrorMessage(err));
     } finally {
       setSaving(false);
     }
   };
 
   const remove = (p) => confirmAction('Excluir post', `Deseja excluir "${p.title}"?`, async () => {
-    try { await postService.delete(p.id); await load(); } catch (err) { Alert.alert('Post', apiErrorMessage(err)); }
+    try { await postService.delete(p.id); await load(); } catch (err) { showAlert('Post', apiErrorMessage(err)); }
   }, 'Excluir');
 
   const set = (field) => (v) => setForm((p) => ({ ...p, [field]: v }));

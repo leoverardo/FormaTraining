@@ -6,7 +6,7 @@ import { storage, TOKEN_KEY } from './storage';
 // (ex.: http://192.168.0.10:5000). Veja mobile/.env.example.
 export const API_ORIGIN = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
 
-const api = axios.create({
+const api = axios.create({ // eslint-disable-line import/no-named-as-default-member
   baseURL: `${API_ORIGIN}/api`,
   headers: { 'Content-Type': 'application/json' },
   timeout: 20000,
@@ -39,7 +39,11 @@ api.interceptors.response.use(
 // Imagens enviadas pelo backend podem vir com caminho relativo (/uploads/...).
 export function resolveMediaUrl(url) {
   if (!url) return null;
-  if (/^(https?:|data:|file:)/i.test(url)) return url;
+  // Em desenvolvimento o armazenamento local devolve "https://localhost:5001/uploads/...",
+  // que o celular não alcança: usa o mesmo endereço da API, mantendo o caminho.
+  const local = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/.*)$/i.exec(url);
+  if (local) return `${API_ORIGIN}${local[3]}`;
+  if (/^(https?:|data:|file:|blob:)/i.test(url)) return url;
   return `${API_ORIGIN}${url.startsWith('/') ? '' : '/'}${url}`;
 }
 

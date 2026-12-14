@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Image, View } from 'react-native';
+import { Image, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { PlayCircle } from 'lucide-react-native';
@@ -7,6 +7,7 @@ import { Button, Card, Loading, Screen, Txt } from '../../../components/ui';
 import { studentAreaService } from '../../../services/studentAreaService';
 import { apiErrorMessage, resolveMediaUrl } from '../../../services/api';
 import { formatDate } from '../../../utils/format';
+import { showAlert } from '../../../utils/alert';
 
 export default function StudentPostDetail() {
   const { id } = useLocalSearchParams();
@@ -16,7 +17,7 @@ export default function StudentPostDetail() {
   useEffect(() => {
     studentAreaService.getPostById(id)
       .then((r) => setPost(r.data.data))
-      .catch((err) => { Alert.alert('Conteúdo', apiErrorMessage(err)); router.back(); })
+      .catch((err) => { showAlert('Conteúdo', apiErrorMessage(err)); router.back(); })
       .finally(() => setLoading(false));
   }, [id]);
 

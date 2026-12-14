@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { Button, Input, Loading, Row, Screen, Section, Txt } from '../../components/ui';
 import { ImageField } from '../../components/forms';
 import { trainerService } from '../../services/trainerService';
 import { MediaCategory } from '../../services/uploadService';
 import { apiErrorMessage } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { showAlert } from '../../utils/alert';
+import { DateField } from '../../components/DateField';
 
 const initialForm = {
   name: '', brandName: '', phone: '', cpf: '', birthDate: '', cref: '', bio: '', specialties: '', instagram: '',
@@ -13,6 +15,10 @@ const initialForm = {
   zipCode: '', street: '', addressNumber: '', complement: '', neighborhood: '', city: '', state: '',
 };
 const HEX = /^#[0-9a-f]{6}$/i;
+
+function Swatch({ color }) {
+  return <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: HEX.test(color) ? color : '#ccc', marginTop: 22 }} />;
+}
 
 export default function ProfileScreen() {
   const { refreshMe } = useAuth();
@@ -31,14 +37,14 @@ export default function ProfileScreen() {
       setForm(next);
       setPhotoId(p.profilePhotoMediaId || null);
       setLogoId(p.logoMediaId || null);
-    }).catch((err) => Alert.alert('Perfil', apiErrorMessage(err))).finally(() => setLoading(false));
+    }).catch((err) => showAlert('Perfil', apiErrorMessage(err))).finally(() => setLoading(false));
   }, []);
 
   const f = (field, extra) => ({ value: form[field], onChangeText: (v) => setForm((p) => ({ ...p, [field]: v })), ...extra });
 
   const save = async () => {
-    if (!form.name.trim() || !form.brandName.trim()) { Alert.alert('Perfil', 'Nome e nome da marca são obrigatórios.'); return; }
-    if (form.birthDate && !/^\d{4}-\d{2}-\d{2}$/.test(form.birthDate)) { Alert.alert('Perfil', 'Data de nascimento no formato AAAA-MM-DD.'); return; }
+    if (!form.name.trim() || !form.brandName.trim()) { showAlert('Perfil', 'Nome e nome da marca são obrigatórios.'); return; }
+    if (form.birthDate && !/^\d{4}-\d{2}-\d{2}$/.test(form.birthDate)) { showAlert('Perfil', 'Data de nascimento inválida.'); return; }
     setSaving(true);
     try {
       await trainerService.updateProfile({
@@ -50,9 +56,9 @@ export default function ProfileScreen() {
         logoMediaId: logoId,
       });
       await refreshMe?.();
-      Alert.alert('Perfil', 'Perfil atualizado com sucesso!');
+      showAlert('Perfil', 'Perfil atualizado com sucesso!');
     } catch (err) {
-      Alert.alert('Perfil', apiErrorMessage(err, 'Erro ao salvar perfil.'));
+      showAlert('Perfil', apiErrorMessage(err, 'Erro ao salvar perfil.'));
     } finally {
       setSaving(false);
     }
@@ -60,9 +66,6 @@ export default function ProfileScreen() {
 
   if (loading) return <Loading />;
 
-  const Swatch = ({ color }) => (
-    <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: HEX.test(color) ? color : '#ccc', marginTop: 22 }} />
-  );
 
   return (
     <Screen edges={[]}>
@@ -70,7 +73,7 @@ export default function ProfileScreen() {
         <Input label="Nome completo" {...f('name')} />
         <Input label="Telefone" keyboardType="phone-pad" placeholder="(11) 99999-9999" {...f('phone')} />
         <Input label="CPF" keyboardType="number-pad" placeholder="000.000.000-00" {...f('cpf')} />
-        <Input label="Data de nascimento" placeholder="AAAA-MM-DD" {...f('birthDate')} />
+        <DateField label="Data de nascimento" optional maximumDate={new Date()} value={form.birthDate} onChange={(v) => setForm((p) => ({ ...p, birthDate: v }))} />
       </Section>
 
       <Section title="Dados profissionais">

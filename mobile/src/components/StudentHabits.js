@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Pencil, Plus, Trash2 } from 'lucide-react-native';
 import { Badge, Button, Card, Chips, EmptyState, Input, Notice, Row, Section, Stat, Txt } from './ui';
 import { FormSheet, SelectField } from './forms';
@@ -8,6 +8,7 @@ import { gamificationService } from '../services/gamificationService';
 import { apiErrorMessage } from '../services/api';
 import { confirmAction } from '../utils/confirm';
 import { useTheme } from '../theme/theme';
+import { showAlert } from '../utils/alert';
 
 const categories = [
   { value: 'Custom', label: 'Personalizado' }, { value: 'Water', label: 'Água' }, { value: 'Sleep', label: 'Sono' },
@@ -60,7 +61,7 @@ export function StudentHabits({ studentId }) {
   };
 
   const saveHabit = async () => {
-    if (!form.title.trim()) { Alert.alert('Hábito', 'Informe o título.'); return; }
+    if (!form.title.trim()) { showAlert('Hábito', 'Informe o título.'); return; }
     setSaving('habit');
     try {
       const payload = {
@@ -72,23 +73,23 @@ export function StudentHabits({ studentId }) {
       setEditing(null);
       await loadHabits();
     } catch (err) {
-      Alert.alert('Hábito', apiErrorMessage(err, 'Erro ao salvar hábito.'));
+      showAlert('Hábito', apiErrorMessage(err, 'Erro ao salvar hábito.'));
     } finally {
       setSaving('');
     }
   };
 
   const toggleHabit = async (h) => {
-    try { await habitService.updateHabitStatus(studentId, h.id, { isActive: !h.isActive }); await loadHabits(); } catch (err) { Alert.alert('Hábito', apiErrorMessage(err)); }
+    try { await habitService.updateHabitStatus(studentId, h.id, { isActive: !h.isActive }); await loadHabits(); } catch (err) { showAlert('Hábito', apiErrorMessage(err)); }
   };
 
   const archiveHabit = (h) => confirmAction('Arquivar hábito', `Arquivar "${h.title}"?`, async () => {
-    try { await habitService.deleteHabit(studentId, h.id); await loadHabits(); } catch (err) { Alert.alert('Hábito', apiErrorMessage(err)); }
+    try { await habitService.deleteHabit(studentId, h.id); await loadHabits(); } catch (err) { showAlert('Hábito', apiErrorMessage(err)); }
   }, 'Arquivar');
 
   const saveGuidance = async () => {
     setSaving('guidance');
-    try { await habitService.upsertTrainerGuidance(studentId, guidance); Alert.alert('Orientação', 'Orientação alimentar salva!'); } catch (err) { Alert.alert('Orientação', apiErrorMessage(err)); } finally { setSaving(''); }
+    try { await habitService.upsertTrainerGuidance(studentId, guidance); showAlert('Orientação', 'Orientação alimentar salva!'); } catch (err) { showAlert('Orientação', apiErrorMessage(err)); } finally { setSaving(''); }
   };
 
   const saveGoals = async () => {
@@ -100,9 +101,9 @@ export function StudentHabits({ studentId }) {
       });
       const s = await gamificationService.getTrainerSummary(studentId);
       setGamification(s.data.data || null);
-      Alert.alert('Metas', 'Metas mensais atualizadas!');
+      showAlert('Metas', 'Metas mensais atualizadas!');
     } catch (err) {
-      Alert.alert('Metas', apiErrorMessage(err));
+      showAlert('Metas', apiErrorMessage(err));
     } finally {
       setSaving('');
     }

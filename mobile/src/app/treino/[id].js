@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { CheckCircle2, Circle, Clock, TimerReset } from 'lucide-react-native';
 import {
@@ -10,6 +10,7 @@ import { workoutSessionService } from '../../services/workoutSessionService';
 import { apiErrorMessage, resolveMediaUrl } from '../../services/api';
 import { formatDuration } from '../../utils/format';
 import { radius, useTheme } from '../../theme/theme';
+import { showAlert } from '../../utils/alert';
 
 const formatShortDate = (value) => (value ? new Date(value).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '');
 
@@ -37,7 +38,7 @@ export default function WorkoutDetail() {
       setWorkout(w.data.data);
       setSessions(s.data.data || []);
     } catch (err) {
-      Alert.alert('Treino', apiErrorMessage(err, 'Não foi possível abrir este treino.'));
+      showAlert('Treino', apiErrorMessage(err, 'Não foi possível abrir este treino.'));
       router.back();
     } finally {
       setLoading(false);
@@ -50,7 +51,7 @@ export default function WorkoutDetail() {
       setExecution(response.data.data);
       setElapsed(response.data.data?.durationSeconds || 0);
     } catch (err) {
-      Alert.alert('Treino', apiErrorMessage(err, 'Não foi possível carregar a execução.'));
+      showAlert('Treino', apiErrorMessage(err, 'Não foi possível carregar a execução.'));
     }
   }, []);
 
@@ -102,7 +103,7 @@ export default function WorkoutDetail() {
       });
       if (patch.isCompleted && restSeconds) setRestRemaining(restSeconds);
     } catch (err) {
-      Alert.alert('Série', apiErrorMessage(err, 'Falha ao salvar a série.'));
+      showAlert('Série', apiErrorMessage(err, 'Falha ao salvar a série.'));
     } finally {
       setSavingSetId(null);
     }
@@ -114,7 +115,7 @@ export default function WorkoutDetail() {
       await workoutSessionService.completeExercise(activeSession.id, exercise.workoutSessionExerciseId, { isCompleted: !exercise.isCompleted });
       await loadExecution(activeSession.id);
     } catch (err) {
-      Alert.alert('Exercício', apiErrorMessage(err, 'Falha ao atualizar o exercício.'));
+      showAlert('Exercício', apiErrorMessage(err, 'Falha ao atualizar o exercício.'));
     } finally {
       setCompletingExerciseId(null);
     }
@@ -127,7 +128,7 @@ export default function WorkoutDetail() {
       const s = await workoutSessionService.getOwn();
       setSessions(s.data.data || []);
     } catch (err) {
-      Alert.alert('Treino', apiErrorMessage(err, 'Não foi possível iniciar o treino.'));
+      showAlert('Treino', apiErrorMessage(err, 'Não foi possível iniciar o treino.'));
     } finally {
       setBusy(false);
     }
@@ -138,10 +139,10 @@ export default function WorkoutDetail() {
     try {
       if (kind === 'complete') await workoutSessionService.complete(activeSession.id, { notes: null, exercises: [] });
       else await workoutSessionService.skip(activeSession.id);
-      Alert.alert(kind === 'complete' ? 'Treino concluído! 💪' : 'Sessão marcada como pulada.');
+      showAlert(kind === 'complete' ? 'Treino concluído! 💪' : 'Sessão marcada como pulada.');
       await loadData();
     } catch (err) {
-      Alert.alert('Treino', apiErrorMessage(err, 'Não foi possível finalizar a sessão.'));
+      showAlert('Treino', apiErrorMessage(err, 'Não foi possível finalizar a sessão.'));
     } finally {
       setBusy(false);
     }

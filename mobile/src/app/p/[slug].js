@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Image, Linking, View } from 'react-native';
+import { Image, Linking, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { AlertCircle, MessageCircle, Send, Star } from 'lucide-react-native';
@@ -12,6 +12,7 @@ import { apiErrorMessage, resolveMediaUrl } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { money } from '../../utils/options';
 import { useTheme } from '../../theme/theme';
+import { showAlert } from '../../utils/alert';
 
 const digits = (v) => String(v || '').replace(/\D/g, '');
 const emptyLead = { name: '', email: '', phone: '', goal: '', message: '' };
@@ -58,22 +59,22 @@ export default function TrainerPublicScreen() {
   const brand = data.primaryColor || t.primaryStrong;
 
   const sendLead = async () => {
-    if (!lead.name.trim() || !lead.email.trim()) { Alert.alert('Interesse', 'Informe nome e e-mail.'); return; }
+    if (!lead.name.trim() || !lead.email.trim()) { showAlert('Interesse', 'Informe nome e e-mail.'); return; }
     setSending(true);
     try {
       await publicPageService.createLeadBySlug(slug, lead);
       setLeadOpen(false);
       setLead(emptyLead);
-      Alert.alert('Interesse', 'Interesse enviado! O personal vai entrar em contato.');
+      showAlert('Interesse', 'Interesse enviado! O personal vai entrar em contato.');
     } catch (err) {
-      Alert.alert('Interesse', apiErrorMessage(err, 'Falha ao enviar interesse.'));
+      showAlert('Interesse', apiErrorMessage(err, 'Falha ao enviar interesse.'));
     } finally {
       setSending(false);
     }
   };
 
   const buy = async () => {
-    if (!buyer.buyerName.trim() || !buyer.buyerEmail.trim()) { Alert.alert('Contratar', 'Informe nome e e-mail.'); return; }
+    if (!buyer.buyerName.trim() || !buyer.buyerEmail.trim()) { showAlert('Contratar', 'Informe nome e e-mail.'); return; }
     setSending(true);
     try {
       const r = await serviceSalesService.createPublicOrder(slug, offer.id, { ...buyer, buyerPhone: buyer.buyerPhone || null });
@@ -82,7 +83,7 @@ export default function TrainerPublicScreen() {
       setOffer(null);
       await WebBrowser.openBrowserAsync(url);
     } catch (err) {
-      Alert.alert('Contratar', apiErrorMessage(err, err.message || 'Não foi possível iniciar a contratação.'));
+      showAlert('Contratar', apiErrorMessage(err, err.message || 'Não foi possível iniciar a contratação.'));
     } finally {
       setSending(false);
     }

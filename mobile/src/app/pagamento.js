@@ -4,10 +4,11 @@ import * as WebBrowser from 'expo-web-browser';
 import { Button, Card, EmptyState, Notice, Row, Screen, Txt } from '../components/ui';
 import { onboardingService } from '../services/onboardingService';
 import { ONBOARDING_KEY, storage } from '../services/storage';
+import { canPurchasePlatformPlan, SITE_ONLY_MESSAGE } from '../utils/billing';
 
 
 /** Status do pagamento do cadastro de personal (atualiza a cada 5s). */
-export default function OnboardingPaymentScreen() {
+function OnboardingPaymentScreenFlow() {
   const params = useLocalSearchParams();
   const [id, setId] = useState(params.onboardingId ? String(params.onboardingId) : null);
   const [status, setStatus] = useState(null);
@@ -70,6 +71,16 @@ export default function OnboardingPaymentScreen() {
           <Button title="Ir para o login" onPress={() => router.replace('/login')} />
         </>
       ) : null}
+    </Screen>
+  );
+}
+
+/** Nos apps das lojas o cadastro pago de personal fica no site (ver utils/billing.js). */
+export default function OnboardingPaymentScreen() {
+  if (canPurchasePlatformPlan) return <OnboardingPaymentScreenFlow />;
+  return (
+    <Screen>
+      <Notice variant="info">{`Pagamento: ${SITE_ONLY_MESSAGE} Depois é só entrar no app com seu e-mail e senha.`}</Notice>
     </Screen>
   );
 }

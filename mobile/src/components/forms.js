@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import {
-  ActivityIndicator, Alert, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Switch, View,
-} from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
 import { Camera, ImagePlus, Trash2, X } from 'lucide-react-native';
 import { Button, Chips, Row, Txt } from './ui';
 import { uploadService } from '../services/uploadService';
 import { apiErrorMessage, resolveMediaUrl } from '../services/api';
 import { radius, useTheme } from '../theme/theme';
+import { showAlert } from '../utils/alert';
 
 /** Formulário em tela cheia (substitui os <Modal> de formulário do web). */
 export function FormSheet({ visible, title, onClose, onSubmit, submitLabel = 'Salvar', saving, children, submitVariant }) {
@@ -59,28 +59,56 @@ export function SwitchField({ label, value, onChange, hint }) {
   );
 }
 
-const guessName = (asset) => asset.fileName || `foto-${Date.now()}.${(asset.mimeType || 'image/jpeg').split('/')[1] || 'jpg'}`;
+const MAX_VIDEO_MB = 100; // mesmo limite do backend (Storage:MaxVideoSizeMB)
+const MAX_IMAGE_SIDE = 1600;
 
-/** Escolhe uma imagem (galeria ou câmera) e envia para /media/upload. */
+const extFromMime = (mime) => ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/quicktime': 'mov', 'video/mp4': 'mp4', 'video/webm': 'webm' }[mime] || mime.split('/')[1] || 'bin');
+
+/** Reduz fotos grandes da câmera (o backend aceita até 5 MB) e converte para JPEG. */
+async function compressImage(asset) {
+  const longest = Math.max(asset.width || 0, asset.height || 0);
+  const resize = longest > MAX_IMAGE_SIDE
+    ? [{ resize: (asset.width || 0) >= (asset.height || 0) ? { width: MAX_IMAGE_SIDE } : { height: MAX_IMAGE_SIDE } }]
+    : [];
+  const out = await ImageManipulator.manipulateAsync(asset.uri, resize, { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG });
+  return { uri: out.uri, mimeType: 'image/jpeg' };
+}
+
+/** Escolhe uma imagem ou vídeo (galeria ou câmera) e envia para /media/upload. */
 export async function pickAndUpload(category, { studentId, isPublic, camera = false, mediaTypes = ['images'] } = {}) {
-  const perm = camera
-    ? await ImagePicker.requestCameraPermissionsAsync()
-    : await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!perm.granted) {
-    Alert.alert('Permissão necessária', 'Libere o acesso nas configurações do aparelho para enviar fotos.');
-    return null;
+  const isVideo = mediaTypes.includes('videos') && !mediaTypes.includes('images');
+  // A galeria usa o seletor do sistema (não pede permissão); só a câmera precisa.
+  if (camera) {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      showAlert('Permissão necessária', 'Libere o acesso à câmera nas configurações do aparelho.');
+      return null;
+    }
   }
-  const options = { mediaTypes, quality: 0.8, allowsEditing: false };
+  const options = { mediaTypes, quality: 1, allowsEditing: false, videoMaxDuration: 180 };
   const result = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
   if (result.canceled || !result.assets?.length) return null;
   const asset = result.assets[0];
+  const assetIsVideo = asset.type === 'video' || isVideo;
+
+  if (assetIsVideo && asset.fileSize && asset.fileSize > MAX_VIDEO_MB * 1024 * 1024) {
+    showAlert('Vídeo muito grande', `O limite é de ${MAX_VIDEO_MB} MB. Escolha um vídeo menor ou mais curto.`);
+    return null;
+  }
+
+  let { uri, mimeType } = asset;
+  if (!assetIsVideo && Platform.OS !== 'web') ({ uri, mimeType } = await compressImage(asset));
+  mimeType = mimeType || (assetIsVideo ? 'video/mp4' : 'image/jpeg');
+  const baseName = (asset.fileName || `${assetIsVideo ? 'video' : 'foto'}-${Date.now()}`).replace(/\.[^.]+$/, '');
+  const name = `${baseName}.${extFromMime(mimeType)}`;
+
   let file;
   if (Platform.OS === 'web') {
     // No navegador o FormData precisa de um Blob de verdade.
-    const blob = await (await fetch(asset.uri)).blob();
-    file = new File([blob], guessName(asset), { type: asset.mimeType || blob.type });
+    const blob = await (await fetch(uri)).blob();
+    file = new File([blob], name, { type: mimeType || blob.type });
   } else {
-    file = { uri: asset.uri, name: guessName(asset), type: asset.mimeType || 'image/jpeg' };
+    file = { uri, name, type: mimeType };
   }
   const res = await uploadService.upload(file, category, { studentId, isPublic });
   return res.data.data; // { id, url, ... }
@@ -98,7 +126,7 @@ export function ImageField({ label, url, category, studentId, isPublic, onUpload
       const media = await pickAndUpload(category, { studentId, isPublic, camera, mediaTypes: video ? ['videos'] : ['images'] });
       if (media) onUploaded?.(media);
     } catch (err) {
-      Alert.alert('Upload', apiErrorMessage(err, 'Erro ao enviar arquivo.'));
+      showAlert('Upload', apiErrorMessage(err, 'Erro ao enviar arquivo.'));
     } finally {
       setUploading(false);
     }
