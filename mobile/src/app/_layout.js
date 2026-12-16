@@ -4,7 +4,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
-import { setSubscriptionBlockedHandler } from '../services/api';
+import { setPlanFeatureRequiredHandler, setSubscriptionBlockedHandler } from '../services/api';
+import { showAlert } from '../utils/alert';
 import { Loading } from '../components/ui';
 import { useTheme } from '../theme/theme';
 
@@ -44,6 +45,25 @@ function RootNavigator() {
       setTimeout(() => { blockedShown.current = false; }, 3000);
     });
     return () => setSubscriptionBlockedHandler(null);
+  }, [isTrainer]);
+
+  // API respondeu "recurso do plano Pro": só o personal pode fazer upgrade; o aluno apenas recebe o erro.
+  const upgradeShown = useRef(false);
+  useEffect(() => {
+    setPlanFeatureRequiredHandler(({ message } = {}) => {
+      if (!isTrainer || upgradeShown.current) return;
+      upgradeShown.current = true;
+      const release = () => { upgradeShown.current = false; };
+      showAlert(
+        'Recurso do plano Pro',
+        `${message || 'Este recurso está disponível no plano Pro.'} Com o Pro você tem alunos ilimitados, página pública, Explore, leads, chat, agenda e gamificação.`,
+        [
+          { text: 'Agora não', style: 'cancel', onPress: release },
+          { text: 'Ver planos', onPress: () => { release(); router.push('/personal/assinatura'); } },
+        ],
+      );
+    });
+    return () => setPlanFeatureRequiredHandler(null);
   }, [isTrainer]);
 
   if (loading) return <Loading />;

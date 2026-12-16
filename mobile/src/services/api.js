@@ -14,9 +14,11 @@ const api = axios.create({ // eslint-disable-line import/no-named-as-default-mem
 
 let unauthorizedHandler = null;
 let subscriptionBlockedHandler = null;
+let planFeatureRequiredHandler = null;
 
 export const setUnauthorizedHandler = (handler) => { unauthorizedHandler = handler; };
 export const setSubscriptionBlockedHandler = (handler) => { subscriptionBlockedHandler = handler; };
+export const setPlanFeatureRequiredHandler = (handler) => { planFeatureRequiredHandler = handler; };
 
 api.interceptors.request.use(async (config) => {
   const token = await storage.get(TOKEN_KEY);
@@ -28,8 +30,13 @@ api.interceptors.response.use(
   (res) => res,
   (err) => {
     const status = err.response?.status;
-    if (status === 403 && err.response?.data?.errors?.[0] === 'ACTIVE_SUBSCRIPTION_REQUIRED') {
+    const errorCode = err.response?.data?.errors?.[0];
+    if (status === 403 && errorCode === 'ACTIVE_SUBSCRIPTION_REQUIRED') {
       subscriptionBlockedHandler?.(err.response?.data?.message || 'Este recurso exige assinatura ativa.');
+    }
+    // Recurso fora do plano atual (ex.: chat no Essencial): oferece upgrade para o Pro.
+    if (status === 403 && errorCode === 'PLAN_FEATURE_REQUIRED') {
+      planFeatureRequiredHandler?.({ message: err.response?.data?.message, feature: err.response?.data?.errors?.[1] });
     }
     if (status === 401) unauthorizedHandler?.();
     return Promise.reject(err);

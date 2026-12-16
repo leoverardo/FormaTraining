@@ -3,6 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { AlertTriangle, CalendarDays, ClipboardList, MessageCircle, Users } from 'lucide-react-native';
 import { Button, EmptyState, Loading, Row, Screen, Section, Stat, Title } from '../../components/ui';
 import { FeedCard } from '../../components/FeedCard';
+import { TrainerPastDueBanner } from '../../components/BillingNotices';
 import { trainerService } from '../../services/trainerService';
 import { apiErrorMessage } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
@@ -40,6 +41,7 @@ export default function TrainerDashboard() {
   return (
     <Screen onRefresh={load}>
       <Title subtitle="Resumo da consultoria e ações rápidas.">Olá, {user?.name?.split(' ')[0] || 'personal'}</Title>
+      <TrainerPastDueBanner />
 
       <Row style={{ flexWrap: 'wrap' }}>
         <Stat label="Alunos ativos" value={data.activeStudents ?? 0} />

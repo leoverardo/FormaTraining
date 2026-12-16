@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { Badge, Button, Card, Chips, Divider, Input, Notice, Row, Screen, Section, Txt } from '../components/ui';
 import { LegalConsents } from '../components/LegalConsents';
 import { onboardingService } from '../services/onboardingService';
-import { platformPlanService } from '../services/platformPlanService';
+import {
+  billingService, cycleLabels, cycleOptions, cycleValues, featureLabels, findOption, formatCents as brl, planTaglines,
+} from '../services/billingService';
 import { apiErrorMessage } from '../services/api';
 import { ONBOARDING_KEY, storage } from '../services/storage';
 import { useTheme } from '../theme/theme';
@@ -14,13 +16,7 @@ import { DateField } from '../components/DateField';
 import { canPurchasePlatformPlan, SITE_ONLY_MESSAGE } from '../utils/billing';
 
 const STEPS = ['Dados', 'Profissional', 'Endereço', 'Plano', 'Pagamento'];
-const cycles = [
-  { value: 'Monthly', label: 'Mensal', code: 1, months: 1, off: 0 },
-  { value: 'Quarterly', label: 'Trimestral -10%', code: 2, months: 3, off: 10 },
-  { value: 'Semiannual', label: 'Semestral -15%', code: 3, months: 6, off: 15 },
-  { value: 'Yearly', label: 'Anual -20%', code: 4, months: 12, off: 20 },
-];
-const brl = (cents) => `R$ ${((cents || 0) / 100).toFixed(2).replace('.', ',')}`;
+const PRO_HIGHLIGHTS = ['PUBLIC_PAGE', 'LEADS', 'CHAT', 'SCHEDULE'];
 
 /** Cadastro de personal trainer (onboarding em 5 etapas, igual ao site). */
 function StepNav({ step, loading, onBack, onNext, nextLabel = 'Continuar', disabled }) {
@@ -34,9 +30,15 @@ function StepNav({ step, loading, onBack, onNext, nextLabel = 'Continuar', disab
 
 function TrainerRegisterScreenFlow() {
   const t = useTheme();
+  // ?plan=essencial|pro|fundador (links do site e da página /fundador).
+  const params = useLocalSearchParams();
+  const requestedPlan = String(params.plan || '').toLowerCase();
   const [step, setStep] = useState(1);
   const [onboardingId, setOnboardingId] = useState(null);
   const [plans, setPlans] = useState([]);
+  const [plansLoaded, setPlansLoaded] = useState(false);
+  const [founder, setFounder] = useState(null);
+  const [couponsEnabled, setCouponsEnabled] = useState(false);
   const [planId, setPlanId] = useState(null);
   const [cycle, setCycle] = useState('Monthly');
   const [coupon, setCoupon] = useState('');
@@ -49,20 +51,56 @@ function TrainerRegisterScreenFlow() {
   const [address, setAddress] = useState({ zipCode: '', street: '', addressNumber: '', complement: '', neighborhood: '', city: '', state: '' });
 
   useEffect(() => {
-    platformPlanService.getAll().then((r) => setPlans((r.data.data || []).filter((p) => p.active && p.isPublic))).catch(() => {});
-  }, []);
+    let alive = true;
+    billingService.getBillingConfig()
+      .then((r) => { if (alive) setCouponsEnabled(!!r.data?.data?.couponsEnabled); })
+      .catch(() => { if (alive) setCouponsEnabled(false); });
+    const loadPublic = billingService.getPublicPlans().then((r) => r.data?.data || []);
 
+    const done = (list, preselect) => {
+      if (!alive) return;
+      setPlans(list);
+      setPlanId(preselect?.id || null);
+      setCycle('Monthly');
+      setPlansLoaded(true);
+    };
+
+    if (requestedPlan === 'fundador') {
+      // Oferta Fundador: só o plano fundador, mensal. Sem vagas, cai para os planos públicos com o Pro pré-selecionado.
+      Promise.all([billingService.getFounderOffer().then((r) => r.data?.data).catch(() => null), loadPublic.catch(() => [])])
+        .then(([offer, publicPlans]) => {
+          if (!alive) return;
+          setFounder(offer || { available: false });
+          if (offer?.available && offer.plan) done([offer.plan], offer.plan);
+          else done(publicPlans, publicPlans.find((p) => p.code === 'PRO'));
+        });
+    } else {
+      loadPublic
+        .then((publicPlans) => done(publicPlans, publicPlans.find((p) => p.code.toLowerCase() === requestedPlan)))
+        .catch(() => {
+          if (!alive) return;
+          setPlansLoaded(true);
+          showAlert('Cadastro', 'Não foi possível carregar os planos.');
+        });
+    }
+    return () => { alive = false; };
+  }, [requestedPlan]);
+
+  const founderMode = founder?.available === true;
   const plan = plans.find((p) => p.id === planId) || null;
-  const price = plan?.prices?.find((p) => p.billingCycle === cycle) || null;
-  const cycleCfg = cycles.find((c) => c.value === cycle);
+  const price = findOption(plan, cycle);
 
+  // Valores vindos do backend (fonte da verdade); o app não calcula preço.
   const base = useMemo(() => {
     if (!price) return null;
-    const total = Math.round(price.price * 100);
-    const monthly = cycleCfg.months > 1 ? Math.round((total / (1 - cycleCfg.off / 100)) / cycleCfg.months) : total;
-    const full = monthly * cycleCfg.months;
-    return { cycleBaseAmountInCents: full, cycleDiscountAmountInCents: full - total, subtotalAfterCycleDiscountInCents: total, couponDiscountAmountInCents: 0, finalAmountInCents: total };
-  }, [price, cycleCfg]);
+    return {
+      cycleBaseAmountInCents: price.baseAmountInCents,
+      cycleDiscountAmountInCents: price.baseAmountInCents - price.finalAmountInCents,
+      subtotalAfterCycleDiscountInCents: price.finalAmountInCents,
+      couponDiscountAmountInCents: 0,
+      finalAmountInCents: price.finalAmountInCents,
+    };
+  }, [price]);
   const summary = pricing || base;
 
   useEffect(() => { setPricing(null); setAppliedCoupon(null); setCoupon(''); }, [cycle, planId]);
@@ -91,9 +129,13 @@ function TrainerRegisterScreenFlow() {
   const submitAddress = () => run(async () => { await onboardingService.updateAddress(onboardingId, address); setStep(4); }, 'Erro ao salvar endereço.');
 
   const submitPlan = () => {
-    if (!plan || !price || !plan.isAvailableForPurchase) { showAlert('Cadastro', 'Selecione um plano disponível.'); return; }
+    if (!plan || !price) { showAlert('Cadastro', 'Selecione um plano disponível.'); return; }
     run(async () => {
-      await onboardingService.selectPlan(onboardingId, { platformPlanId: plan.id, platformPlanPriceId: price.id, billingCycle: cycleCfg.code });
+      await onboardingService.selectPlan(onboardingId, {
+        platformPlanId: plan.id,
+        platformPlanPriceId: price.platformPlanPriceId || null,
+        billingCycle: cycleValues[cycle],
+      });
       setStep(5);
     }, 'Erro ao selecionar plano.');
   };
@@ -115,7 +157,7 @@ function TrainerRegisterScreenFlow() {
   };
 
   const pay = () => run(async () => {
-    const r = await onboardingService.createCheckout(onboardingId, { couponCode: appliedCoupon || null });
+    const r = await onboardingService.createCheckout(onboardingId, { couponCode: couponsEnabled ? appliedCoupon || null : null });
     const url = r.data?.data?.checkoutUrl;
     if (!url) throw new Error('Checkout sem URL.');
     await storage.set(ONBOARDING_KEY, onboardingId);
@@ -129,6 +171,13 @@ function TrainerRegisterScreenFlow() {
   const pa = P(setAddress, address);
 
   const navProps = { step, loading, onBack: () => setStep(step - 1) };
+
+  const summaryRows = [
+    ['Preço cheio do ciclo', summary?.cycleBaseAmountInCents],
+    ['Desconto do ciclo', -(summary?.cycleDiscountAmountInCents || 0)],
+    ['Subtotal', summary?.subtotalAfterCycleDiscountInCents],
+  ];
+  if (couponsEnabled) summaryRows.push(['Desconto do cupom', -(summary?.couponDiscountAmountInCents || 0)]);
 
   return (
     <Screen edges={[]}>
@@ -179,39 +228,47 @@ function TrainerRegisterScreenFlow() {
       ) : null}
 
       {step === 4 ? (
-        <Section title="Escolha seu plano">
-          <Chips options={cycles} value={cycle} onChange={setCycle} />
-          {plans.length === 0 ? <Txt variant="muted">Carregando planos...</Txt> : plans.map((p) => {
-            const pc = p.prices?.find((x) => x.billingCycle === cycle);
+        <Section title={founderMode ? 'Oferta Fundador' : 'Escolha seu plano'}>
+          {founder && !founderMode ? <Notice>As vagas da oferta Fundador foram encerradas. Você ainda pode assinar o Pro.</Notice> : null}
+          {founderMode ? <Txt variant="muted">{`Restam ${founder.remainingSlots} de ${founder.totalSlots} vagas. Cobrança mensal.`}</Txt> : null}
+          {!founderMode ? <Chips options={cycleOptions} value={cycle} onChange={setCycle} /> : null}
+          {!plansLoaded ? <Txt variant="muted">Carregando planos...</Txt> : null}
+          {plansLoaded && plans.length === 0 ? <Txt variant="muted">Nenhum plano disponível no momento.</Txt> : null}
+          {plans.map((p) => {
+            const option = findOption(p, cycle);
             const selected = planId === p.id;
+            const highlights = (p.features || []).filter((f) => PRO_HIGHLIGHTS.includes(f)).map((f) => featureLabels[f]);
             return (
               <Card
                 key={p.id}
-                onPress={p.isAvailableForPurchase ? () => setPlanId(p.id) : undefined}
-                style={{ gap: 4, borderWidth: 2, borderColor: selected ? t.primary : t.border, opacity: p.isAvailableForPurchase ? 1 : 0.6 }}
+                onPress={option ? () => setPlanId(p.id) : undefined}
+                style={{ gap: 4, borderWidth: 2, borderColor: selected ? t.primary : t.border, opacity: option ? 1 : 0.6 }}
               >
                 <Row style={{ justifyContent: 'space-between' }}>
                   <Txt variant="strong">{p.name}</Txt>
-                  {p.isComingSoon ? <Badge variant="warning">Em breve</Badge> : p.code === 'BASIC' ? <Badge variant="info">Ideal para começar</Badge> : null}
+                  {p.isRecommended ? <Badge variant="info">Recomendado</Badge> : null}
                 </Row>
+                <Txt variant="small">{planTaglines[p.code] || p.description}</Txt>
                 <Txt variant="small">{p.hasUnlimitedStudents ? 'Alunos ilimitados' : `Até ${p.maxActiveStudents} alunos ativos`}</Txt>
-                {pc ? <Txt variant="strong">{brl(Math.round(pc.price * 100))}</Txt> : <Txt variant="small">Indisponível neste ciclo</Txt>}
+                {p.code === 'ESSENCIAL' ? <Txt variant="small">Sem página pública, Explore, leads, chat, agenda e gamificação.</Txt> : null}
+                {p.code !== 'ESSENCIAL' && highlights.length ? <Txt variant="small">{highlights.join(' · ')}</Txt> : null}
+                {option ? (
+                  <>
+                    <Txt variant="strong">{`${brl(option.finalAmountInCents)}/${cycleLabels[cycle].toLowerCase()}`}</Txt>
+                    {cycle !== 'Monthly' ? <Txt variant="small">{`equivale a ${brl(option.monthlyEquivalentInCents)}/mês`}</Txt> : null}
+                  </>
+                ) : <Txt variant="small">Indisponível neste ciclo</Txt>}
               </Card>
             );
           })}
-          <StepNav {...navProps} onNext={submitPlan} disabled={!plan || !price || !plan?.isAvailableForPurchase} />
+          <StepNav {...navProps} onNext={submitPlan} disabled={!plan || !price} />
         </Section>
       ) : null}
 
       {step === 5 ? (
         <Section title="Finalizar contratação">
-          <Txt variant="muted">{plan?.name} · {cycleCfg.label}</Txt>
-          {[
-            ['Preço cheio do ciclo', summary?.cycleBaseAmountInCents],
-            ['Desconto do ciclo', -(summary?.cycleDiscountAmountInCents || 0)],
-            ['Subtotal', summary?.subtotalAfterCycleDiscountInCents],
-            ['Desconto do cupom', -(summary?.couponDiscountAmountInCents || 0)],
-          ].map(([label, v]) => (
+          <Txt variant="muted">{plan?.name} · {cycleLabels[cycle]}</Txt>
+          {summaryRows.map(([label, v]) => (
             <Row key={label} style={{ justifyContent: 'space-between' }}>
               <Txt variant="muted">{label}</Txt>
               <Txt>{v < 0 ? `- ${brl(-v)}` : brl(v)}</Txt>
@@ -222,12 +279,16 @@ function TrainerRegisterScreenFlow() {
             <Txt variant="strong">Total</Txt>
             <Txt variant="strong">{brl(summary?.finalAmountInCents)}</Txt>
           </Row>
-          <Input label="Cupom de desconto (opcional)" autoCapitalize="characters" value={coupon} onChangeText={setCoupon} />
-          <Row>
-            <Button size="sm" title="Aplicar" loading={loading} onPress={applyCoupon} />
-            {appliedCoupon ? <Button size="sm" variant="secondary" title="Remover" onPress={() => { setCoupon(''); setAppliedCoupon(null); setPricing(null); }} /> : null}
-          </Row>
-          {appliedCoupon ? <Notice variant="success">{`Cupom ${appliedCoupon} aplicado.`}</Notice> : null}
+          {couponsEnabled ? (
+            <>
+              <Input label="Cupom de desconto (opcional)" autoCapitalize="characters" value={coupon} onChangeText={setCoupon} />
+              <Row>
+                <Button size="sm" title="Aplicar" loading={loading} onPress={applyCoupon} />
+                {appliedCoupon ? <Button size="sm" variant="secondary" title="Remover" onPress={() => { setCoupon(''); setAppliedCoupon(null); setPricing(null); }} /> : null}
+              </Row>
+              {appliedCoupon ? <Notice variant="success">{`Cupom ${appliedCoupon} aplicado.`}</Notice> : null}
+            </>
+          ) : null}
           <Txt variant="small">Você será levado ao pagamento seguro. A conta é liberada após a confirmação.</Txt>
           <StepNav {...navProps} onNext={pay} nextLabel="Ir para pagamento" />
         </Section>

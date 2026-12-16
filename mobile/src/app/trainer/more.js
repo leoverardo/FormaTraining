@@ -1,9 +1,21 @@
+import { useEffect, useState } from 'react';
 import {
   BarChart2, CalendarRange, ClipboardList, CreditCard, Dumbbell, FileText, Globe, Inbox, Library, Shield, ShoppingBag, UserCircle,
 } from 'lucide-react-native';
 import { MoreMenu } from '../../components/MoreMenu';
+import { billingService } from '../../services/billingService';
 
 export default function TrainerMore() {
+  // Vendas B2C desligadas (ServiceSales:Enabled=false): o atalho some.
+  const [serviceSalesEnabled, setServiceSalesEnabled] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    billingService.getBillingConfig()
+      .then((r) => { if (alive) setServiceSalesEnabled(!!r.data?.data?.serviceSalesEnabled); })
+      .catch(() => { if (alive) setServiceSalesEnabled(false); });
+    return () => { alive = false; };
+  }, []);
+
   return (
     <MoreMenu
       roleLabel="Personal trainer"
@@ -23,7 +35,7 @@ export default function TrainerMore() {
             { label: 'Relatórios', icon: BarChart2, href: '/personal/relatorios' },
             { label: 'Conteúdos', icon: FileText, href: '/personal/conteudos' },
             { label: 'Leads', icon: Inbox, href: '/personal/leads' },
-            { label: 'Serviços e vendas', icon: ShoppingBag, href: '/personal/vendas' },
+            ...(serviceSalesEnabled ? [{ label: 'Serviços e vendas', icon: ShoppingBag, href: '/personal/vendas' }] : []),
             { label: 'Página pública', icon: Globe, href: '/personal/pagina-publica' },
           ],
         },
