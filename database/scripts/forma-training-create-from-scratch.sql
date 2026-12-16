@@ -2046,3 +2046,803 @@ GO
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+GO
+
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+VALUES (N'20260518195917_AddTrainerPublicDiscoveryFields', N'8.0.0');
+GO
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+GO
+
+IF COL_LENGTH('Trainers', 'AcceptingStudents') IS NULL
+    ALTER TABLE [Trainers] ADD [AcceptingStudents] bit NOT NULL CONSTRAINT [DF_Trainers_AcceptingStudents_Fix] DEFAULT(1);
+GO
+
+IF COL_LENGTH('Trainers', 'Latitude') IS NULL
+    ALTER TABLE [Trainers] ADD [Latitude] float NULL;
+GO
+
+IF COL_LENGTH('Trainers', 'Longitude') IS NULL
+    ALTER TABLE [Trainers] ADD [Longitude] float NULL;
+GO
+
+IF COL_LENGTH('Trainers', 'PublicSearchEnabled') IS NULL
+    ALTER TABLE [Trainers] ADD [PublicSearchEnabled] bit NOT NULL CONSTRAINT [DF_Trainers_PublicSearchEnabled_Fix] DEFAULT(0);
+GO
+
+IF COL_LENGTH('Trainers', 'ServiceMode') IS NULL
+    ALTER TABLE [Trainers] ADD [ServiceMode] nvarchar(max) NULL;
+GO
+
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+VALUES (N'20260518201245_FixTrainerPublicDiscoveryColumnsSchema', N'8.0.0');
+GO
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+GO
+
+IF COL_LENGTH('TrainerSubscriptions', 'InitPoint') IS NULL
+    ALTER TABLE [TrainerSubscriptions] ADD [InitPoint] nvarchar(max) NULL;
+GO
+
+IF COL_LENGTH('TrainerSubscriptions', 'MercadoPagoPayerId') IS NULL
+    ALTER TABLE [TrainerSubscriptions] ADD [MercadoPagoPayerId] nvarchar(max) NULL;
+GO
+
+IF COL_LENGTH('TrainerPayments', 'ProviderSubscriptionId') IS NULL
+    ALTER TABLE [TrainerPayments] ADD [ProviderSubscriptionId] nvarchar(max) NULL;
+GO
+
+IF COL_LENGTH('TrainerPayments', 'RawPayload') IS NULL
+    ALTER TABLE [TrainerPayments] ADD [RawPayload] nvarchar(max) NULL;
+GO
+
+IF OBJECT_ID(N'[PaymentWebhookLogs]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [PaymentWebhookLogs](
+        [Id] uniqueidentifier NOT NULL,
+        [Provider] nvarchar(450) NOT NULL,
+        [EventId] nvarchar(450) NOT NULL,
+        [Type] nvarchar(max) NOT NULL,
+        [ResourceId] nvarchar(450) NULL,
+        [RawPayload] nvarchar(max) NOT NULL,
+        [ProcessedAt] datetime2 NULL,
+        [CreatedAt] datetime2 NOT NULL,
+        [UpdatedAt] datetime2 NOT NULL,
+        CONSTRAINT [PK_PaymentWebhookLogs] PRIMARY KEY ([Id])
+    );
+END
+GO
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = 'IX_PaymentWebhookLogs_Provider_EventId'
+      AND object_id = OBJECT_ID('PaymentWebhookLogs')
+)
+    CREATE UNIQUE INDEX [IX_PaymentWebhookLogs_Provider_EventId]
+    ON [PaymentWebhookLogs] ([Provider], [EventId]);
+GO
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = 'IX_PaymentWebhookLogs_ResourceId'
+      AND object_id = OBJECT_ID('PaymentWebhookLogs')
+)
+    CREATE INDEX [IX_PaymentWebhookLogs_ResourceId]
+    ON [PaymentWebhookLogs] ([ResourceId]);
+GO
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = 'IX_Trainers_PublicPageEnabled_PublicSearchEnabled_AcceptingStudents'
+      AND object_id = OBJECT_ID('Trainers')
+)
+    CREATE INDEX [IX_Trainers_PublicPageEnabled_PublicSearchEnabled_AcceptingStudents]
+    ON [Trainers] ([PublicPageEnabled], [PublicSearchEnabled], [AcceptingStudents]);
+GO
+
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+VALUES (N'20260518202007_FixOrphanedV9MigrationsSchema', N'8.0.0');
+GO
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+GO
+
+IF COL_LENGTH('dbo.PlatformPlans', 'Code') IS NULL
+BEGIN
+    ALTER TABLE dbo.PlatformPlans
+    ADD Code NVARCHAR(50) NULL;
+END;
+IF COL_LENGTH('dbo.PlatformPlans', 'HasUnlimitedStudents') IS NULL
+BEGIN
+    ALTER TABLE dbo.PlatformPlans
+    ADD HasUnlimitedStudents bit NOT NULL CONSTRAINT DF_PlatformPlans_HasUnlimitedStudents DEFAULT(0);
+END;
+IF COL_LENGTH('dbo.PlatformPlans', 'IsPublic') IS NULL
+BEGIN
+    ALTER TABLE dbo.PlatformPlans
+    ADD IsPublic bit NOT NULL CONSTRAINT DF_PlatformPlans_IsPublic DEFAULT(1);
+END;
+IF COL_LENGTH('dbo.PlatformPlans', 'IsComingSoon') IS NULL
+BEGIN
+    ALTER TABLE dbo.PlatformPlans
+    ADD IsComingSoon bit NOT NULL CONSTRAINT DF_PlatformPlans_IsComingSoon DEFAULT(0);
+END;
+IF COL_LENGTH('dbo.PlatformPlans', 'IsAvailableForPurchase') IS NULL
+BEGIN
+    ALTER TABLE dbo.PlatformPlans
+    ADD IsAvailableForPurchase bit NOT NULL CONSTRAINT DF_PlatformPlans_IsAvailableForPurchase DEFAULT(1);
+END;
+GO
+
+UPDATE PlatformPlans
+SET Code = CASE
+    WHEN UPPER(ISNULL(Code, '')) = '' AND UPPER(Name) IN ('STARTER','BASIC') THEN 'BASIC'
+    WHEN UPPER(ISNULL(Code, '')) = '' AND UPPER(Name) = 'PRO' THEN 'PRO'
+    WHEN UPPER(ISNULL(Code, '')) = '' AND UPPER(Name) = 'GROWTH' THEN 'GROWTH'
+    ELSE UPPER(Code)
+END;
+UPDATE dbo.PlatformPlans
+SET Code = UPPER(Name)
+WHERE Code IS NULL OR LTRIM(RTRIM(Code)) = '';
+GO
+
+IF EXISTS (SELECT 1 FROM dbo.PlatformPlans WHERE Code IS NULL OR LTRIM(RTRIM(Code)) = '')
+BEGIN
+    THROW 50001, 'Não foi possível normalizar PlatformPlans.Code para todos os registros.', 1;
+END;
+IF EXISTS (
+    SELECT Code
+    FROM dbo.PlatformPlans
+    GROUP BY Code
+    HAVING COUNT(*) > 1
+)
+BEGIN
+    ;WITH dupes AS (
+        SELECT
+            Id,
+            Code,
+            ROW_NUMBER() OVER (PARTITION BY Code ORDER BY CreatedAt, Id) AS rn
+        FROM dbo.PlatformPlans
+    )
+    UPDATE p
+    SET p.Code = CONCAT(p.Code, '_', RIGHT(CONVERT(varchar(36), p.Id), 8))
+    FROM dbo.PlatformPlans p
+    INNER JOIN dupes d ON d.Id = p.Id
+    WHERE d.rn > 1;
+END;
+GO
+
+ALTER TABLE dbo.PlatformPlans
+ALTER COLUMN Code NVARCHAR(50) NOT NULL;
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_PlatformPlans_Code' AND object_id = OBJECT_ID('dbo.PlatformPlans'))
+BEGIN
+    CREATE UNIQUE INDEX IX_PlatformPlans_Code ON dbo.PlatformPlans(Code);
+END;
+GO
+
+UPDATE p
+SET
+    p.Name = 'Basic',
+    p.Description = 'Tudo que o personal precisa para gerenciar alunos, montar treinos e acompanhar a evolução em uma plataforma profissional.',
+    p.MonthlyPrice = 59.90,
+    p.MaxActiveStudents = 0,
+    p.HasUnlimitedStudents = 1,
+    p.Active = 1,
+    p.IsPublic = 1,
+    p.IsComingSoon = 0,
+    p.IsAvailableForPurchase = 1,
+    p.UpdatedAt = SYSUTCDATETIME()
+FROM PlatformPlans p
+WHERE UPPER(p.Code) = 'BASIC' OR UPPER(p.Name) IN ('STARTER','BASIC');
+GO
+
+UPDATE p
+SET
+    p.Description = 'Para automatizar atendimento e retenção',
+    p.IsComingSoon = 1,
+    p.IsAvailableForPurchase = 0,
+    p.IsPublic = 1,
+    p.Active = 1,
+    p.UpdatedAt = SYSUTCDATETIME()
+FROM PlatformPlans p
+WHERE UPPER(p.Code) = 'PRO' OR UPPER(p.Name) = 'PRO';
+GO
+
+UPDATE p
+SET
+    p.Description = 'Para captar alunos e crescer o negócio',
+    p.IsComingSoon = 1,
+    p.IsAvailableForPurchase = 0,
+    p.IsPublic = 1,
+    p.Active = 1,
+    p.UpdatedAt = SYSUTCDATETIME()
+FROM PlatformPlans p
+WHERE UPPER(p.Code) = 'GROWTH' OR UPPER(p.Name) = 'GROWTH';
+GO
+
+DECLARE @basicId uniqueidentifier = (
+    SELECT TOP 1 Id FROM PlatformPlans
+    WHERE UPPER(Code) = 'BASIC' OR UPPER(Name) IN ('STARTER','BASIC')
+    ORDER BY CreatedAt
+);
+IF @basicId IS NOT NULL
+BEGIN
+    UPDATE PlatformPlanPrices SET Price = 59.90, Active = 1 WHERE PlatformPlanId = @basicId AND BillingCycle = 1;
+    UPDATE PlatformPlanPrices SET Price = 161.73, Active = 1 WHERE PlatformPlanId = @basicId AND BillingCycle = 2;
+    UPDATE PlatformPlanPrices SET Price = 305.49, Active = 1 WHERE PlatformPlanId = @basicId AND BillingCycle = 3;
+    UPDATE PlatformPlanPrices SET Price = 575.04, Active = 1 WHERE PlatformPlanId = @basicId AND BillingCycle = 4;
+    UPDATE PlanBillingOptions SET
+        MonthsCount = 1,
+        BasePriceInCents = 5990,
+        CycleDiscountPercent = 0,
+        FinalPriceInCents = 5990,
+        IsActive = 1,
+        UpdatedAt = SYSUTCDATETIME()
+    WHERE PlatformPlanId = @basicId AND BillingCycle = 1;
+    UPDATE PlanBillingOptions SET
+        MonthsCount = 3,
+        BasePriceInCents = 17970,
+        CycleDiscountPercent = 10,
+        FinalPriceInCents = 16173,
+        IsActive = 1,
+        UpdatedAt = SYSUTCDATETIME()
+    WHERE PlatformPlanId = @basicId AND BillingCycle = 2;
+    UPDATE PlanBillingOptions SET
+        MonthsCount = 6,
+        BasePriceInCents = 35940,
+        CycleDiscountPercent = 15,
+        FinalPriceInCents = 30549,
+        IsActive = 1,
+        UpdatedAt = SYSUTCDATETIME()
+    WHERE PlatformPlanId = @basicId AND BillingCycle = 3;
+    UPDATE PlanBillingOptions SET
+        MonthsCount = 12,
+        BasePriceInCents = 71880,
+        CycleDiscountPercent = 20,
+        FinalPriceInCents = 57504,
+        IsActive = 1,
+        UpdatedAt = SYSUTCDATETIME()
+    WHERE PlatformPlanId = @basicId AND BillingCycle = 4;
+END
+GO
+
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+VALUES (N'20260522002800_V13_PlansCommercialStrategyBasicOnly', N'8.0.0');
+GO
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+GO
+
+IF OBJECT_ID(N'[StudentProfiles]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [StudentProfiles] (
+        [Id] uniqueidentifier NOT NULL,
+        [UserId] uniqueidentifier NOT NULL,
+        [FullName] nvarchar(max) NOT NULL,
+        [Phone] nvarchar(max) NULL,
+        [BirthDate] datetime2 NULL,
+        [City] nvarchar(450) NULL,
+        [State] nvarchar(450) NULL,
+        [Neighborhood] nvarchar(max) NULL,
+        [Goal] nvarchar(max) NULL,
+        [Interests] nvarchar(max) NULL,
+        [TrainingLevel] nvarchar(max) NULL,
+        [PreferredTrainingMode] nvarchar(max) NULL,
+        [ProfilePhotoUrl] nvarchar(max) NULL,
+        [AccountStatus] int NOT NULL CONSTRAINT [DF_StudentProfiles_AccountStatus] DEFAULT (1),
+        [CreatedAt] datetime2 NOT NULL,
+        [UpdatedAt] datetime2 NOT NULL,
+        CONSTRAINT [PK_StudentProfiles] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_StudentProfiles_Users_UserId] FOREIGN KEY ([UserId]) REFERENCES [Users] ([Id])
+    );
+    CREATE UNIQUE INDEX [IX_StudentProfiles_UserId] ON [StudentProfiles] ([UserId]);
+    CREATE INDEX [IX_StudentProfiles_City_State] ON [StudentProfiles] ([City], [State]);
+END
+GO
+
+IF OBJECT_ID(N'[TrainerFollowers]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [TrainerFollowers] (
+        [Id] uniqueidentifier NOT NULL,
+        [TrainerId] uniqueidentifier NOT NULL,
+        [StudentProfileId] uniqueidentifier NOT NULL,
+        [CreatedAt] datetime2 NOT NULL,
+        [UpdatedAt] datetime2 NOT NULL,
+        CONSTRAINT [PK_TrainerFollowers] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_TrainerFollowers_Trainers_TrainerId] FOREIGN KEY ([TrainerId]) REFERENCES [Trainers] ([Id]),
+        CONSTRAINT [FK_TrainerFollowers_StudentProfiles_StudentProfileId] FOREIGN KEY ([StudentProfileId]) REFERENCES [StudentProfiles] ([Id])
+    );
+    CREATE UNIQUE INDEX [IX_TrainerFollowers_TrainerId_StudentProfileId] ON [TrainerFollowers] ([TrainerId], [StudentProfileId]);
+    CREATE INDEX [IX_TrainerFollowers_StudentProfileId] ON [TrainerFollowers] ([StudentProfileId]);
+END
+GO
+
+IF OBJECT_ID(N'[SavedTrainers]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [SavedTrainers] (
+        [Id] uniqueidentifier NOT NULL,
+        [TrainerId] uniqueidentifier NOT NULL,
+        [StudentProfileId] uniqueidentifier NOT NULL,
+        [CreatedAt] datetime2 NOT NULL,
+        [UpdatedAt] datetime2 NOT NULL,
+        CONSTRAINT [PK_SavedTrainers] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_SavedTrainers_Trainers_TrainerId] FOREIGN KEY ([TrainerId]) REFERENCES [Trainers] ([Id]),
+        CONSTRAINT [FK_SavedTrainers_StudentProfiles_StudentProfileId] FOREIGN KEY ([StudentProfileId]) REFERENCES [StudentProfiles] ([Id])
+    );
+    CREATE UNIQUE INDEX [IX_SavedTrainers_TrainerId_StudentProfileId] ON [SavedTrainers] ([TrainerId], [StudentProfileId]);
+    CREATE INDEX [IX_SavedTrainers_StudentProfileId] ON [SavedTrainers] ([StudentProfileId]);
+END
+GO
+
+IF OBJECT_ID(N'[TrainerLeads]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [TrainerLeads] (
+        [Id] uniqueidentifier NOT NULL,
+        [TrainerId] uniqueidentifier NOT NULL,
+        [StudentProfileId] uniqueidentifier NULL,
+        [Name] nvarchar(max) NOT NULL,
+        [Email] nvarchar(max) NOT NULL,
+        [Phone] nvarchar(max) NULL,
+        [Goal] nvarchar(max) NULL,
+        [Message] nvarchar(max) NULL,
+        [Status] int NOT NULL CONSTRAINT [DF_TrainerLeads_Status] DEFAULT (1),
+        [Source] int NOT NULL CONSTRAINT [DF_TrainerLeads_Source] DEFAULT (1),
+        [CreatedAt] datetime2 NOT NULL,
+        [UpdatedAt] datetime2 NOT NULL,
+        CONSTRAINT [PK_TrainerLeads] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_TrainerLeads_Trainers_TrainerId] FOREIGN KEY ([TrainerId]) REFERENCES [Trainers] ([Id]),
+        CONSTRAINT [FK_TrainerLeads_StudentProfiles_StudentProfileId] FOREIGN KEY ([StudentProfileId]) REFERENCES [StudentProfiles] ([Id])
+    );
+    CREATE INDEX [IX_TrainerLeads_TrainerId] ON [TrainerLeads] ([TrainerId]);
+    CREATE INDEX [IX_TrainerLeads_Status] ON [TrainerLeads] ([Status]);
+    CREATE INDEX [IX_TrainerLeads_StudentProfileId] ON [TrainerLeads] ([StudentProfileId]);
+END
+GO
+
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+VALUES (N'20260601000000_V22_ExploreStudentProfilesAndLeadsSchema', N'8.0.0');
+GO
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+GO
+
+EXEC sp_rename N'[PlanBillingOptions].[AbacatePayProductId]', N'ProviderProductId', N'COLUMN';
+GO
+
+DECLARE @var2 sysname;
+SELECT @var2 = [d].[name]
+FROM [sys].[default_constraints] [d]
+INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+WHERE ([d].[parent_object_id] = OBJECT_ID(N'[PlanBillingOptions]') AND [c].[name] = N'ProviderProductId');
+IF @var2 IS NOT NULL EXEC(N'ALTER TABLE [PlanBillingOptions] DROP CONSTRAINT [' + @var2 + '];');
+ALTER TABLE [PlanBillingOptions] ALTER COLUMN [ProviderProductId] nvarchar(100) NULL;
+GO
+
+DECLARE @var3 sysname;
+SELECT @var3 = [d].[name]
+FROM [sys].[default_constraints] [d]
+INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+WHERE ([d].[parent_object_id] = OBJECT_ID(N'[TrainerSubscriptions]') AND [c].[name] = N'AbacatePayCheckoutId');
+IF @var3 IS NOT NULL EXEC(N'ALTER TABLE [TrainerSubscriptions] DROP CONSTRAINT [' + @var3 + '];');
+ALTER TABLE [TrainerSubscriptions] ALTER COLUMN [AbacatePayCheckoutId] nvarchar(450) NULL;
+GO
+
+ALTER TABLE [TrainerSubscriptions] ADD [AbandonedAt] datetime2 NULL;
+GO
+
+ALTER TABLE [TrainerSubscriptions] ADD [CancelAtPeriodEnd] bit NOT NULL DEFAULT CAST(0 AS bit);
+GO
+
+ALTER TABLE [TrainerSubscriptions] ADD [CancelRequestedAt] datetime2 NULL;
+GO
+
+ALTER TABLE [TrainerSubscriptions] ADD [CanceledAt] datetime2 NULL;
+GO
+
+ALTER TABLE [TrainerSubscriptions] ADD [ContractedPriceInCents] int NULL;
+GO
+
+ALTER TABLE [TrainerSubscriptions] ADD [ExpiredAt] datetime2 NULL;
+GO
+
+ALTER TABLE [TrainerSubscriptions] ADD [LastProviderEventAt] datetime2 NULL;
+GO
+
+ALTER TABLE [TrainerSubscriptions] ADD [LegacyPlatformPlanId] uniqueidentifier NULL;
+GO
+
+ALTER TABLE [TrainerSubscriptions] ADD [PastDueSince] datetime2 NULL;
+GO
+
+ALTER TABLE [TrainerSubscriptions] ADD [PlanBillingOptionId] uniqueidentifier NULL;
+GO
+
+ALTER TABLE [TrainerSubscriptions] ADD [ProviderProductId] nvarchar(100) NULL;
+GO
+
+ALTER TABLE [TrainerSubscriptions] ADD [ReplacesSubscriptionId] uniqueidentifier NULL;
+GO
+
+ALTER TABLE [TrainerSubscriptions] ADD [ScheduledChangeRequestedAt] datetime2 NULL;
+GO
+
+ALTER TABLE [TrainerSubscriptions] ADD [ScheduledPlanBillingOptionId] uniqueidentifier NULL;
+GO
+
+ALTER TABLE [PaymentWebhookLogs] ADD [Outcome] nvarchar(30) NULL;
+GO
+
+IF OBJECT_ID('dbo.__V23_Backup_Plans', 'U') IS NULL
+BEGIN
+    SELECT Id, Code, Name, Description, MonthlyPrice, MaxActiveStudents, HasUnlimitedStudents,
+           Active, IsPublic, IsComingSoon, IsAvailableForPurchase
+    INTO dbo.__V23_Backup_Plans FROM dbo.PlatformPlans;
+    SELECT Id, PlatformPlanId, BillingCycle, Price, Active
+    INTO dbo.__V23_Backup_Prices FROM dbo.PlatformPlanPrices;
+    SELECT Id, PlatformPlanId, BillingCycle, MonthsCount, CycleDiscountPercent, BasePriceInCents,
+           FinalPriceInCents, ProviderProductId, IsActive
+    INTO dbo.__V23_Backup_Options FROM dbo.PlanBillingOptions;
+    SELECT Id INTO dbo.__V23_Backup_Features FROM dbo.PlatformFeatures;
+    SELECT Id, Enabled INTO dbo.__V23_Backup_PlanFeatures FROM dbo.PlatformPlanFeatures;
+    SELECT Id, SelectedPlatformPlanId, SelectedPlatformPlanPriceId
+    INTO dbo.__V23_Backup_Onboardings FROM dbo.TrainerOnboardings
+    WHERE Status IN (1, 2) AND SelectedPlatformPlanId IS NOT NULL;
+END;
+GO
+
+UPDATE ts
+SET
+    ts.ProviderProductId = COALESCE(
+        ts.ProviderProductId,
+        (SELECT TOP 1 j.ProductId
+         FROM dbo.TrainerPayments tp
+         CROSS APPLY (SELECT CASE WHEN ISJSON(tp.RawPayload) = 1
+                                  THEN COALESCE(JSON_VALUE(tp.RawPayload, '$.data.items[0].id'),
+                                                JSON_VALUE(tp.RawPayload, '$.items[0].id'))
+                             END AS ProductId) j
+         WHERE tp.TrainerSubscriptionId = ts.Id AND j.ProductId LIKE 'prod[_]%'
+         ORDER BY tp.CreatedAt),
+        pbo.ProviderProductId),
+    ts.ContractedPriceInCents = COALESCE(ts.ContractedPriceInCents, NULLIF(ts.FinalAmountInCents, 0), pbo.FinalPriceInCents),
+    ts.PlanBillingOptionId = COALESCE(ts.PlanBillingOptionId, pbo.Id)
+FROM dbo.TrainerSubscriptions ts
+LEFT JOIN dbo.PlanBillingOptions pbo
+    ON pbo.PlatformPlanId = ts.PlatformPlanId AND pbo.BillingCycle = ts.BillingCycle;
+GO
+
+DECLARE @now datetime2 = SYSUTCDATETIME();
+-- ESSENCIAL
+IF NOT EXISTS (SELECT 1 FROM dbo.PlatformPlans WHERE Code = 'ESSENCIAL')
+    INSERT INTO dbo.PlatformPlans (Id, Code, Name, Description, MonthlyPrice, MaxActiveStudents, HasUnlimitedStudents, Active, IsPublic, IsComingSoon, IsAvailableForPurchase, CreatedAt, UpdatedAt)
+    VALUES ('6E55E0C1-A23A-4C6E-9D6A-000000000001', 'ESSENCIAL', N'Essencial', N'Para organizar alunos, treinos e evolução em um só lugar.', 29.90, 15, 0, 1, 1, 0, 1, @now, @now);
+UPDATE dbo.PlatformPlans
+SET Name = N'Essencial', Description = N'Para organizar alunos, treinos e evolução em um só lugar.', MonthlyPrice = 29.90,
+    MaxActiveStudents = 15, HasUnlimitedStudents = 0, Active = 1, IsPublic = 1, IsComingSoon = 0, IsAvailableForPurchase = 1, UpdatedAt = @now
+WHERE Code = 'ESSENCIAL';
+-- PRO
+IF NOT EXISTS (SELECT 1 FROM dbo.PlatformPlans WHERE Code = 'PRO')
+    INSERT INTO dbo.PlatformPlans (Id, Code, Name, Description, MonthlyPrice, MaxActiveStudents, HasUnlimitedStudents, Active, IsPublic, IsComingSoon, IsAvailableForPurchase, CreatedAt, UpdatedAt)
+    VALUES ('6B70B70B-A23A-4C6E-9D6A-000000000003', 'PRO', N'Pro', N'Alunos ilimitados, página pública, Explore, leads, chat, agenda e gamificação.', 59.90, 0, 1, 1, 1, 0, 1, @now, @now);
+UPDATE dbo.PlatformPlans
+SET Name = N'Pro', Description = N'Alunos ilimitados, página pública, Explore, leads, chat, agenda e gamificação.', MonthlyPrice = 59.90,
+    MaxActiveStudents = 0, HasUnlimitedStudents = 1, Active = 1, IsPublic = 1, IsComingSoon = 0, IsAvailableForPurchase = 1, UpdatedAt = @now
+WHERE Code = 'PRO';
+-- PRO_FUNDADOR (não público; vendido só pela rota /fundador)
+IF NOT EXISTS (SELECT 1 FROM dbo.PlatformPlans WHERE Code = 'PRO_FUNDADOR')
+    INSERT INTO dbo.PlatformPlans (Id, Code, Name, Description, MonthlyPrice, MaxActiveStudents, HasUnlimitedStudents, Active, IsPublic, IsComingSoon, IsAvailableForPurchase, CreatedAt, UpdatedAt)
+    VALUES ('6F0DAD07-A23A-4C6E-9D6A-000000000002', 'PRO_FUNDADOR', N'Pro Fundador', N'Oferta de lançamento: tudo do Pro por R$ 29,90/mês.', 29.90, 0, 1, 1, 0, 0, 1, @now, @now);
+UPDATE dbo.PlatformPlans
+SET Name = N'Pro Fundador', Description = N'Oferta de lançamento: tudo do Pro por R$ 29,90/mês.', MonthlyPrice = 29.90,
+    MaxActiveStudents = 0, HasUnlimitedStudents = 1, Active = 1, IsPublic = 0, IsComingSoon = 0, IsAvailableForPurchase = 1, UpdatedAt = @now
+WHERE Code = 'PRO_FUNDADOR';
+-- BASIC e GROWTH: ocultos, fora de venda, sem exclusão.
+UPDATE dbo.PlatformPlans SET IsPublic = 0, IsAvailableForPurchase = 0, IsComingSoon = 0, UpdatedAt = @now
+WHERE Code IN ('BASIC', 'GROWTH');
+UPDATE pbo SET pbo.IsActive = 0, pbo.UpdatedAt = @now
+FROM dbo.PlanBillingOptions pbo INNER JOIN dbo.PlatformPlans p ON p.Id = pbo.PlatformPlanId
+WHERE p.Code IN ('BASIC', 'GROWTH');
+DECLARE @planId uniqueidentifier;
+SET @planId = (SELECT Id FROM dbo.PlatformPlans WHERE Code = 'ESSENCIAL');
+UPDATE dbo.PlatformPlanPrices SET Price = 29.90, Active = 1, UpdatedAt = @now
+WHERE PlatformPlanId = @planId AND BillingCycle = 1;
+IF @@ROWCOUNT = 0
+    INSERT INTO dbo.PlatformPlanPrices (Id, PlatformPlanId, BillingCycle, Price, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), @planId, 1, 29.90, 1, @now, @now);
+-- Produto só é mantido se o preço não mudou: preço novo exige produto novo na AbacatePay.
+UPDATE dbo.PlanBillingOptions
+SET ProviderProductId = CASE WHEN FinalPriceInCents = 2990 THEN ProviderProductId ELSE NULL END,
+    MonthsCount = 1, CycleDiscountPercent = 0, BasePriceInCents = 2990,
+    FinalPriceInCents = 2990, IsActive = 1, UpdatedAt = @now
+WHERE PlatformPlanId = @planId AND BillingCycle = 1;
+IF @@ROWCOUNT = 0
+    INSERT INTO dbo.PlanBillingOptions (Id, PlatformPlanId, BillingCycle, MonthsCount, CycleDiscountPercent, BasePriceInCents, FinalPriceInCents, ProviderProductId, IsActive, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), @planId, 1, 1, 0, 2990, 2990, NULL, 1, @now, @now);
+UPDATE dbo.PlatformPlanPrices SET Price = 80.73, Active = 1, UpdatedAt = @now
+WHERE PlatformPlanId = @planId AND BillingCycle = 2;
+IF @@ROWCOUNT = 0
+    INSERT INTO dbo.PlatformPlanPrices (Id, PlatformPlanId, BillingCycle, Price, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), @planId, 2, 80.73, 1, @now, @now);
+-- Produto só é mantido se o preço não mudou: preço novo exige produto novo na AbacatePay.
+UPDATE dbo.PlanBillingOptions
+SET ProviderProductId = CASE WHEN FinalPriceInCents = 8073 THEN ProviderProductId ELSE NULL END,
+    MonthsCount = 3, CycleDiscountPercent = 10, BasePriceInCents = 8970,
+    FinalPriceInCents = 8073, IsActive = 1, UpdatedAt = @now
+WHERE PlatformPlanId = @planId AND BillingCycle = 2;
+IF @@ROWCOUNT = 0
+    INSERT INTO dbo.PlanBillingOptions (Id, PlatformPlanId, BillingCycle, MonthsCount, CycleDiscountPercent, BasePriceInCents, FinalPriceInCents, ProviderProductId, IsActive, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), @planId, 2, 3, 10, 8970, 8073, NULL, 1, @now, @now);
+UPDATE dbo.PlatformPlanPrices SET Price = 152.49, Active = 1, UpdatedAt = @now
+WHERE PlatformPlanId = @planId AND BillingCycle = 3;
+IF @@ROWCOUNT = 0
+    INSERT INTO dbo.PlatformPlanPrices (Id, PlatformPlanId, BillingCycle, Price, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), @planId, 3, 152.49, 1, @now, @now);
+-- Produto só é mantido se o preço não mudou: preço novo exige produto novo na AbacatePay.
+UPDATE dbo.PlanBillingOptions
+SET ProviderProductId = CASE WHEN FinalPriceInCents = 15249 THEN ProviderProductId ELSE NULL END,
+    MonthsCount = 6, CycleDiscountPercent = 15, BasePriceInCents = 17940,
+    FinalPriceInCents = 15249, IsActive = 1, UpdatedAt = @now
+WHERE PlatformPlanId = @planId AND BillingCycle = 3;
+IF @@ROWCOUNT = 0
+    INSERT INTO dbo.PlanBillingOptions (Id, PlatformPlanId, BillingCycle, MonthsCount, CycleDiscountPercent, BasePriceInCents, FinalPriceInCents, ProviderProductId, IsActive, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), @planId, 3, 6, 15, 17940, 15249, NULL, 1, @now, @now);
+UPDATE dbo.PlatformPlanPrices SET Price = 287.04, Active = 1, UpdatedAt = @now
+WHERE PlatformPlanId = @planId AND BillingCycle = 4;
+IF @@ROWCOUNT = 0
+    INSERT INTO dbo.PlatformPlanPrices (Id, PlatformPlanId, BillingCycle, Price, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), @planId, 4, 287.04, 1, @now, @now);
+-- Produto só é mantido se o preço não mudou: preço novo exige produto novo na AbacatePay.
+UPDATE dbo.PlanBillingOptions
+SET ProviderProductId = CASE WHEN FinalPriceInCents = 28704 THEN ProviderProductId ELSE NULL END,
+    MonthsCount = 12, CycleDiscountPercent = 20, BasePriceInCents = 35880,
+    FinalPriceInCents = 28704, IsActive = 1, UpdatedAt = @now
+WHERE PlatformPlanId = @planId AND BillingCycle = 4;
+IF @@ROWCOUNT = 0
+    INSERT INTO dbo.PlanBillingOptions (Id, PlatformPlanId, BillingCycle, MonthsCount, CycleDiscountPercent, BasePriceInCents, FinalPriceInCents, ProviderProductId, IsActive, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), @planId, 4, 12, 20, 35880, 28704, NULL, 1, @now, @now);
+SET @planId = (SELECT Id FROM dbo.PlatformPlans WHERE Code = 'PRO');
+UPDATE dbo.PlatformPlanPrices SET Price = 59.90, Active = 1, UpdatedAt = @now
+WHERE PlatformPlanId = @planId AND BillingCycle = 1;
+IF @@ROWCOUNT = 0
+    INSERT INTO dbo.PlatformPlanPrices (Id, PlatformPlanId, BillingCycle, Price, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), @planId, 1, 59.90, 1, @now, @now);
+-- Produto só é mantido se o preço não mudou: preço novo exige produto novo na AbacatePay.
+UPDATE dbo.PlanBillingOptions
+SET ProviderProductId = CASE WHEN FinalPriceInCents = 5990 THEN ProviderProductId ELSE NULL END,
+    MonthsCount = 1, CycleDiscountPercent = 0, BasePriceInCents = 5990,
+    FinalPriceInCents = 5990, IsActive = 1, UpdatedAt = @now
+WHERE PlatformPlanId = @planId AND BillingCycle = 1;
+IF @@ROWCOUNT = 0
+    INSERT INTO dbo.PlanBillingOptions (Id, PlatformPlanId, BillingCycle, MonthsCount, CycleDiscountPercent, BasePriceInCents, FinalPriceInCents, ProviderProductId, IsActive, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), @planId, 1, 1, 0, 5990, 5990, NULL, 1, @now, @now);
+UPDATE dbo.PlatformPlanPrices SET Price = 161.73, Active = 1, UpdatedAt = @now
+WHERE PlatformPlanId = @planId AND BillingCycle = 2;
+IF @@ROWCOUNT = 0
+    INSERT INTO dbo.PlatformPlanPrices (Id, PlatformPlanId, BillingCycle, Price, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), @planId, 2, 161.73, 1, @now, @now);
+-- Produto só é mantido se o preço não mudou: preço novo exige produto novo na AbacatePay.
+UPDATE dbo.PlanBillingOptions
+SET ProviderProductId = CASE WHEN FinalPriceInCents = 16173 THEN ProviderProductId ELSE NULL END,
+    MonthsCount = 3, CycleDiscountPercent = 10, BasePriceInCents = 17970,
+    FinalPriceInCents = 16173, IsActive = 1, UpdatedAt = @now
+WHERE PlatformPlanId = @planId AND BillingCycle = 2;
+IF @@ROWCOUNT = 0
+    INSERT INTO dbo.PlanBillingOptions (Id, PlatformPlanId, BillingCycle, MonthsCount, CycleDiscountPercent, BasePriceInCents, FinalPriceInCents, ProviderProductId, IsActive, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), @planId, 2, 3, 10, 17970, 16173, NULL, 1, @now, @now);
+UPDATE dbo.PlatformPlanPrices SET Price = 305.49, Active = 1, UpdatedAt = @now
+WHERE PlatformPlanId = @planId AND BillingCycle = 3;
+IF @@ROWCOUNT = 0
+    INSERT INTO dbo.PlatformPlanPrices (Id, PlatformPlanId, BillingCycle, Price, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), @planId, 3, 305.49, 1, @now, @now);
+-- Produto só é mantido se o preço não mudou: preço novo exige produto novo na AbacatePay.
+UPDATE dbo.PlanBillingOptions
+SET ProviderProductId = CASE WHEN FinalPriceInCents = 30549 THEN ProviderProductId ELSE NULL END,
+    MonthsCount = 6, CycleDiscountPercent = 15, BasePriceInCents = 35940,
+    FinalPriceInCents = 30549, IsActive = 1, UpdatedAt = @now
+WHERE PlatformPlanId = @planId AND BillingCycle = 3;
+IF @@ROWCOUNT = 0
+    INSERT INTO dbo.PlanBillingOptions (Id, PlatformPlanId, BillingCycle, MonthsCount, CycleDiscountPercent, BasePriceInCents, FinalPriceInCents, ProviderProductId, IsActive, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), @planId, 3, 6, 15, 35940, 30549, NULL, 1, @now, @now);
+UPDATE dbo.PlatformPlanPrices SET Price = 575.04, Active = 1, UpdatedAt = @now
+WHERE PlatformPlanId = @planId AND BillingCycle = 4;
+IF @@ROWCOUNT = 0
+    INSERT INTO dbo.PlatformPlanPrices (Id, PlatformPlanId, BillingCycle, Price, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), @planId, 4, 575.04, 1, @now, @now);
+-- Produto só é mantido se o preço não mudou: preço novo exige produto novo na AbacatePay.
+UPDATE dbo.PlanBillingOptions
+SET ProviderProductId = CASE WHEN FinalPriceInCents = 57504 THEN ProviderProductId ELSE NULL END,
+    MonthsCount = 12, CycleDiscountPercent = 20, BasePriceInCents = 71880,
+    FinalPriceInCents = 57504, IsActive = 1, UpdatedAt = @now
+WHERE PlatformPlanId = @planId AND BillingCycle = 4;
+IF @@ROWCOUNT = 0
+    INSERT INTO dbo.PlanBillingOptions (Id, PlatformPlanId, BillingCycle, MonthsCount, CycleDiscountPercent, BasePriceInCents, FinalPriceInCents, ProviderProductId, IsActive, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), @planId, 4, 12, 20, 71880, 57504, NULL, 1, @now, @now);
+SET @planId = (SELECT Id FROM dbo.PlatformPlans WHERE Code = 'PRO_FUNDADOR');
+UPDATE dbo.PlatformPlanPrices SET Price = 29.90, Active = 1, UpdatedAt = @now
+WHERE PlatformPlanId = @planId AND BillingCycle = 1;
+IF @@ROWCOUNT = 0
+    INSERT INTO dbo.PlatformPlanPrices (Id, PlatformPlanId, BillingCycle, Price, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), @planId, 1, 29.90, 1, @now, @now);
+-- Produto só é mantido se o preço não mudou: preço novo exige produto novo na AbacatePay.
+UPDATE dbo.PlanBillingOptions
+SET ProviderProductId = CASE WHEN FinalPriceInCents = 2990 THEN ProviderProductId ELSE NULL END,
+    MonthsCount = 1, CycleDiscountPercent = 0, BasePriceInCents = 2990,
+    FinalPriceInCents = 2990, IsActive = 1, UpdatedAt = @now
+WHERE PlatformPlanId = @planId AND BillingCycle = 1;
+IF @@ROWCOUNT = 0
+    INSERT INTO dbo.PlanBillingOptions (Id, PlatformPlanId, BillingCycle, MonthsCount, CycleDiscountPercent, BasePriceInCents, FinalPriceInCents, ProviderProductId, IsActive, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), @planId, 1, 1, 0, 2990, 2990, NULL, 1, @now, @now);
+UPDATE dbo.PlatformPlanPrices SET Active = 0, UpdatedAt = @now WHERE PlatformPlanId = @planId AND BillingCycle = 2;
+UPDATE dbo.PlanBillingOptions SET IsActive = 0, UpdatedAt = @now WHERE PlatformPlanId = @planId AND BillingCycle = 2;
+UPDATE dbo.PlatformPlanPrices SET Active = 0, UpdatedAt = @now WHERE PlatformPlanId = @planId AND BillingCycle = 3;
+UPDATE dbo.PlanBillingOptions SET IsActive = 0, UpdatedAt = @now WHERE PlatformPlanId = @planId AND BillingCycle = 3;
+UPDATE dbo.PlatformPlanPrices SET Active = 0, UpdatedAt = @now WHERE PlatformPlanId = @planId AND BillingCycle = 4;
+UPDATE dbo.PlanBillingOptions SET IsActive = 0, UpdatedAt = @now WHERE PlatformPlanId = @planId AND BillingCycle = 4;
+GO
+
+DECLARE @now datetime2 = SYSUTCDATETIME();
+IF NOT EXISTS (SELECT 1 FROM dbo.PlatformFeatures WHERE Code = 'STUDENTS')
+    INSERT INTO dbo.PlatformFeatures (Id, Code, Name, Description, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), 'STUDENTS', N'Gestão de alunos', NULL, 1, @now, @now);
+UPDATE dbo.PlatformFeatures SET Active = 1, UpdatedAt = @now WHERE Code = 'STUDENTS';
+IF NOT EXISTS (SELECT 1 FROM dbo.PlatformFeatures WHERE Code = 'EXERCISES')
+    INSERT INTO dbo.PlatformFeatures (Id, Code, Name, Description, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), 'EXERCISES', N'Exercícios', NULL, 1, @now, @now);
+UPDATE dbo.PlatformFeatures SET Active = 1, UpdatedAt = @now WHERE Code = 'EXERCISES';
+IF NOT EXISTS (SELECT 1 FROM dbo.PlatformFeatures WHERE Code = 'WORKOUTS')
+    INSERT INTO dbo.PlatformFeatures (Id, Code, Name, Description, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), 'WORKOUTS', N'Treinos', NULL, 1, @now, @now);
+UPDATE dbo.PlatformFeatures SET Active = 1, UpdatedAt = @now WHERE Code = 'WORKOUTS';
+IF NOT EXISTS (SELECT 1 FROM dbo.PlatformFeatures WHERE Code = 'WORKOUT_EXECUTION')
+    INSERT INTO dbo.PlatformFeatures (Id, Code, Name, Description, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), 'WORKOUT_EXECUTION', N'Execução de treino', NULL, 1, @now, @now);
+UPDATE dbo.PlatformFeatures SET Active = 1, UpdatedAt = @now WHERE Code = 'WORKOUT_EXECUTION';
+IF NOT EXISTS (SELECT 1 FROM dbo.PlatformFeatures WHERE Code = 'PROGRESS')
+    INSERT INTO dbo.PlatformFeatures (Id, Code, Name, Description, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), 'PROGRESS', N'Progresso', NULL, 1, @now, @now);
+UPDATE dbo.PlatformFeatures SET Active = 1, UpdatedAt = @now WHERE Code = 'PROGRESS';
+IF NOT EXISTS (SELECT 1 FROM dbo.PlatformFeatures WHERE Code = 'CHECKIN')
+    INSERT INTO dbo.PlatformFeatures (Id, Code, Name, Description, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), 'CHECKIN', N'Check-in', NULL, 1, @now, @now);
+UPDATE dbo.PlatformFeatures SET Active = 1, UpdatedAt = @now WHERE Code = 'CHECKIN';
+IF NOT EXISTS (SELECT 1 FROM dbo.PlatformFeatures WHERE Code = 'HABITS_NUTRITION')
+    INSERT INTO dbo.PlatformFeatures (Id, Code, Name, Description, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), 'HABITS_NUTRITION', N'Hábitos e nutrição', NULL, 1, @now, @now);
+UPDATE dbo.PlatformFeatures SET Active = 1, UpdatedAt = @now WHERE Code = 'HABITS_NUTRITION';
+IF NOT EXISTS (SELECT 1 FROM dbo.PlatformFeatures WHERE Code = 'PUBLIC_PAGE')
+    INSERT INTO dbo.PlatformFeatures (Id, Code, Name, Description, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), 'PUBLIC_PAGE', N'Página pública', NULL, 1, @now, @now);
+UPDATE dbo.PlatformFeatures SET Active = 1, UpdatedAt = @now WHERE Code = 'PUBLIC_PAGE';
+IF NOT EXISTS (SELECT 1 FROM dbo.PlatformFeatures WHERE Code = 'EXPLORE_LISTING')
+    INSERT INTO dbo.PlatformFeatures (Id, Code, Name, Description, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), 'EXPLORE_LISTING', N'Listagem no Explore', NULL, 1, @now, @now);
+UPDATE dbo.PlatformFeatures SET Active = 1, UpdatedAt = @now WHERE Code = 'EXPLORE_LISTING';
+IF NOT EXISTS (SELECT 1 FROM dbo.PlatformFeatures WHERE Code = 'LEADS')
+    INSERT INTO dbo.PlatformFeatures (Id, Code, Name, Description, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), 'LEADS', N'Leads', NULL, 1, @now, @now);
+UPDATE dbo.PlatformFeatures SET Active = 1, UpdatedAt = @now WHERE Code = 'LEADS';
+IF NOT EXISTS (SELECT 1 FROM dbo.PlatformFeatures WHERE Code = 'CHAT')
+    INSERT INTO dbo.PlatformFeatures (Id, Code, Name, Description, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), 'CHAT', N'Chat', NULL, 1, @now, @now);
+UPDATE dbo.PlatformFeatures SET Active = 1, UpdatedAt = @now WHERE Code = 'CHAT';
+IF NOT EXISTS (SELECT 1 FROM dbo.PlatformFeatures WHERE Code = 'SCHEDULE')
+    INSERT INTO dbo.PlatformFeatures (Id, Code, Name, Description, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), 'SCHEDULE', N'Agenda', NULL, 1, @now, @now);
+UPDATE dbo.PlatformFeatures SET Active = 1, UpdatedAt = @now WHERE Code = 'SCHEDULE';
+IF NOT EXISTS (SELECT 1 FROM dbo.PlatformFeatures WHERE Code = 'GAMIFICATION')
+    INSERT INTO dbo.PlatformFeatures (Id, Code, Name, Description, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), 'GAMIFICATION', N'Gamificação', NULL, 1, @now, @now);
+UPDATE dbo.PlatformFeatures SET Active = 1, UpdatedAt = @now WHERE Code = 'GAMIFICATION';
+IF NOT EXISTS (SELECT 1 FROM dbo.PlatformFeatures WHERE Code = 'POSTS_FEED')
+    INSERT INTO dbo.PlatformFeatures (Id, Code, Name, Description, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), 'POSTS_FEED', N'Posts e feed', NULL, 1, @now, @now);
+UPDATE dbo.PlatformFeatures SET Active = 1, UpdatedAt = @now WHERE Code = 'POSTS_FEED';
+IF NOT EXISTS (SELECT 1 FROM dbo.PlatformFeatures WHERE Code = 'SERVICE_SALES')
+    INSERT INTO dbo.PlatformFeatures (Id, Code, Name, Description, Active, CreatedAt, UpdatedAt)
+    VALUES (NEWID(), 'SERVICE_SALES', N'Venda de serviços', NULL, 1, @now, @now);
+UPDATE dbo.PlatformFeatures SET Active = 1, UpdatedAt = @now WHERE Code = 'SERVICE_SALES';
+-- Garante a linha plano x feature para todos os planos do catálogo.
+INSERT INTO dbo.PlatformPlanFeatures (Id, PlatformPlanId, PlatformFeatureId, Enabled, CreatedAt, UpdatedAt)
+SELECT NEWID(), p.Id, f.Id, 0, @now, @now
+FROM dbo.PlatformPlans p
+CROSS JOIN dbo.PlatformFeatures f
+WHERE p.Code IN ('ESSENCIAL', 'PRO', 'PRO_FUNDADOR', 'BASIC', 'GROWTH')
+  AND f.Code IN ('STUDENTS', 'EXERCISES', 'WORKOUTS', 'WORKOUT_EXECUTION', 'PROGRESS', 'CHECKIN', 'HABITS_NUTRITION', 'PUBLIC_PAGE', 'EXPLORE_LISTING', 'LEADS', 'CHAT', 'SCHEDULE', 'GAMIFICATION', 'POSTS_FEED', 'SERVICE_SALES')
+  AND NOT EXISTS (SELECT 1 FROM dbo.PlatformPlanFeatures x WHERE x.PlatformPlanId = p.Id AND x.PlatformFeatureId = f.Id);
+UPDATE pf
+SET pf.Enabled = CASE
+        WHEN p.Code = 'ESSENCIAL' THEN CASE WHEN f.Code IN ('STUDENTS', 'EXERCISES', 'WORKOUTS', 'WORKOUT_EXECUTION', 'PROGRESS', 'CHECKIN', 'HABITS_NUTRITION') THEN 1 ELSE 0 END
+        ELSE 1
+    END,
+    pf.UpdatedAt = @now
+FROM dbo.PlatformPlanFeatures pf
+INNER JOIN dbo.PlatformPlans p ON p.Id = pf.PlatformPlanId
+INNER JOIN dbo.PlatformFeatures f ON f.Id = pf.PlatformFeatureId
+WHERE p.Code IN ('ESSENCIAL', 'PRO', 'PRO_FUNDADOR', 'BASIC', 'GROWTH')
+  AND f.Code IN ('STUDENTS', 'EXERCISES', 'WORKOUTS', 'WORKOUT_EXECUTION', 'PROGRESS', 'CHECKIN', 'HABITS_NUTRITION', 'PUBLIC_PAGE', 'EXPLORE_LISTING', 'LEADS', 'CHAT', 'SCHEDULE', 'GAMIFICATION', 'POSTS_FEED', 'SERVICE_SALES');
+GO
+
+DECLARE @now datetime2 = SYSUTCDATETIME();
+DECLARE @pro uniqueidentifier = (SELECT Id FROM dbo.PlatformPlans WHERE Code = 'PRO');
+IF @pro IS NOT NULL
+BEGIN
+    UPDATE ts
+    SET ts.LegacyPlatformPlanId = ts.PlatformPlanId,
+        ts.PlatformPlanId = @pro,
+        ts.PlatformPlanPriceId = COALESCE(
+            (SELECT TOP 1 pp.Id FROM dbo.PlatformPlanPrices pp WHERE pp.PlatformPlanId = @pro AND pp.BillingCycle = ts.BillingCycle),
+            ts.PlatformPlanPriceId),
+        ts.PlanBillingOptionId = COALESCE(
+            (SELECT TOP 1 o.Id FROM dbo.PlanBillingOptions o WHERE o.PlatformPlanId = @pro AND o.BillingCycle = ts.BillingCycle),
+            ts.PlanBillingOptionId),
+        ts.UpdatedAt = @now
+    FROM dbo.TrainerSubscriptions ts
+    INNER JOIN dbo.PlatformPlans p ON p.Id = ts.PlatformPlanId
+    WHERE p.Code = 'BASIC';
+    UPDATE o
+    SET o.SelectedPlatformPlanId = @pro,
+        o.SelectedPlatformPlanPriceId = (SELECT TOP 1 pp.Id FROM dbo.PlatformPlanPrices pp
+                                         WHERE pp.PlatformPlanId = @pro AND pp.BillingCycle = COALESCE(o.BillingCycle, 1)),
+        o.UpdatedAt = @now
+    FROM dbo.TrainerOnboardings o
+    INNER JOIN dbo.PlatformPlans p ON p.Id = o.SelectedPlatformPlanId
+    WHERE p.Code = 'BASIC' AND o.Status IN (1, 2);
+END;
+GO
+
+;WITH p AS (
+    SELECT Id, ROW_NUMBER() OVER (PARTITION BY TrainerId ORDER BY CreatedAt DESC, Id) AS rn
+    FROM dbo.TrainerSubscriptions
+    WHERE Status = 2
+)
+UPDATE ts SET ts.Status = 6, ts.AbandonedAt = SYSUTCDATETIME(), ts.UpdatedAt = SYSUTCDATETIME()
+FROM dbo.TrainerSubscriptions ts
+INNER JOIN p ON p.Id = ts.Id
+WHERE p.rn > 1;
+GO
+
+CREATE INDEX [IX_TrainerSubscriptions_AbacatePayCheckoutId] ON [TrainerSubscriptions] ([AbacatePayCheckoutId]);
+GO
+
+CREATE INDEX [IX_TrainerSubscriptions_PlanBillingOptionId] ON [TrainerSubscriptions] ([PlanBillingOptionId]);
+GO
+
+CREATE INDEX [IX_TrainerSubscriptions_ScheduledPlanBillingOptionId] ON [TrainerSubscriptions] ([ScheduledPlanBillingOptionId]);
+GO
+
+CREATE INDEX [IX_TrainerSubscriptions_Status_EndDate] ON [TrainerSubscriptions] ([Status], [EndDate]);
+GO
+
+CREATE UNIQUE INDEX [IX_TrainerSubscriptions_TrainerId_Pending] ON [TrainerSubscriptions] ([TrainerId]) WHERE [Status] = 2;
+GO
+
+ALTER TABLE [TrainerSubscriptions] ADD CONSTRAINT [FK_TrainerSubscriptions_PlanBillingOptions_PlanBillingOptionId] FOREIGN KEY ([PlanBillingOptionId]) REFERENCES [PlanBillingOptions] ([Id]) ON DELETE NO ACTION;
+GO
+
+ALTER TABLE [TrainerSubscriptions] ADD CONSTRAINT [FK_TrainerSubscriptions_PlanBillingOptions_ScheduledPlanBillingOptionId] FOREIGN KEY ([ScheduledPlanBillingOptionId]) REFERENCES [PlanBillingOptions] ([Id]) ON DELETE NO ACTION;
+GO
+
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+VALUES (N'20261216142543_V23_PlansEssencialProBillingHardening', N'8.0.0');
+GO
+
+COMMIT;
+GO
+

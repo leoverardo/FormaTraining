@@ -7,6 +7,13 @@ using Microsoft.Extensions.Options;
 
 namespace FitPlatform.Infrastructure.Services;
 
+/// <summary>
+/// Validação do webhook da AbacatePay (docs: /pages/notificacoes/seguranca).
+/// 1) Segredo: enviado no header X-Webhook-Secret (e também em ?webhookSecret=). É ele que prova a origem.
+/// 2) Assinatura: X-Webhook-Signature = base64(HMAC-SHA256(corpo bruto, chave pública da AbacatePay)).
+///    A chave é pública e igual para todas as contas: garante integridade, não autenticidade.
+/// Mesmo válido, o webhook é só um gatilho: o estado é confirmado na API antes de qualquer mudança.
+/// </summary>
 public class AbacatePayWebhookValidator : IPaymentWebhookValidator
 {
     private readonly AbacatePayOptions _options;
@@ -16,27 +23,32 @@ public class AbacatePayWebhookValidator : IPaymentWebhookValidator
         _options = options.Value;
     }
 
-    public bool IsValid(HttpRequest request, string rawBody)
+    public WebhookValidationResult Validate(HttpRequest request, string rawBody)
     {
-        if (string.IsNullOrWhiteSpace(_options.WebhookPublicKey))
-        {
-            return false;
-        }
+        if (string.IsNullOrWhiteSpace(_options.WebhookSecret) || string.IsNullOrWhiteSpace(_options.WebhookPublicKey))
+            return WebhookValidationResult.NotConfigured;
 
-        var secretHeader = request.Headers["x-webhook-secret"].FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(_options.WebhookSecret) && !string.Equals(secretHeader, _options.WebhookSecret, StringComparison.Ordinal))
-        {
-            return false;
-        }
+        var secret = request.Headers["X-Webhook-Secret"].FirstOrDefault();
+        if (string.IsNullOrEmpty(secret))
+            secret = request.Query["webhookSecret"].FirstOrDefault();
+        if (string.IsNullOrEmpty(secret) || !FixedTimeEquals(secret, _options.WebhookSecret))
+            return WebhookValidationResult.InvalidSecret;
 
         var signature = request.Headers["X-Webhook-Signature"].FirstOrDefault();
         if (string.IsNullOrWhiteSpace(signature))
-        {
-            return false;
-        }
+            return WebhookValidationResult.InvalidSignature;
 
         using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(_options.WebhookPublicKey));
         var expected = Convert.ToBase64String(hmac.ComputeHash(Encoding.UTF8.GetBytes(rawBody)));
-        return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(signature));
+        return FixedTimeEquals(expected, signature.Trim())
+            ? WebhookValidationResult.Valid
+            : WebhookValidationResult.InvalidSignature;
+    }
+
+    private static bool FixedTimeEquals(string a, string b)
+    {
+        var ha = SHA256.HashData(Encoding.UTF8.GetBytes(a));
+        var hb = SHA256.HashData(Encoding.UTF8.GetBytes(b));
+        return CryptographicOperations.FixedTimeEquals(ha, hb);
     }
 }

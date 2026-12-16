@@ -1,8 +1,8 @@
 import { ThemeToggle } from '../../components/ui/ThemeToggle';
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { onboardingService } from '../../services/onboardingService';
-import { platformPlanService } from '../../services/platformPlanService';
+import { billingService, cycleLabels, cycleValues, formatCents as formatMoney, featureLabels } from '../../services/billingService';
 import { useToast } from '../../components/ui/Toast';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -18,15 +18,17 @@ const STEPS = [
   { id: 5, label: 'Pagamento', icon: Zap }
 ];
 
-const cycleLabels = { Monthly: 'Mensal', Quarterly: 'Trimestral', Semiannual: 'Semestral', Yearly: 'Anual' };
-const cycleValues = { Monthly: 1, Quarterly: 2, Semiannual: 3, Yearly: 4 };
 const cycleBadges = { Monthly: '', Quarterly: '10% OFF', Semiannual: '15% OFF', Yearly: '20% OFF - Maior economia' };
-
-const formatMoney = (cents) => `R$ ${(cents / 100).toFixed(2).replace('.', ',')}`;
+const planTaglines = { ESSENCIAL: 'Para organizar alunos e treinos', PRO: 'Para crescer e captar alunos', PRO_FUNDADOR: 'Tudo do Pro, preço de fundador' };
+const findOption = (plan, cycle) => plan?.options?.find(o => o.billingCycleName === cycle) || null;
 
 export function RegisterPage() {
   const { toast } = useToast();
+  const [searchParams] = useSearchParams();
+  const requestedPlan = (searchParams.get('plan') || '').toLowerCase();
   const [step, setStep] = useState(1);
+  const [couponsEnabled, setCouponsEnabled] = useState(false);
+  const [founder, setFounder] = useState(null);
   const [onboardingId, setOnboardingId] = useState(null);
   const [plans, setPlans] = useState([]);
   const [selectedPlan, setSelectedPlan] = useState(null);
@@ -42,12 +44,36 @@ export function RegisterPage() {
   const [address, setAddress] = useState({ zipCode: '', street: '', addressNumber: '', complement: '', neighborhood: '', city: '', state: '' });
 
   useEffect(() => {
-    platformPlanService.getAll().then(r => setPlans(r.data.data?.filter(p => p.active && p.isPublic) || []));
-  }, []);
+    billingService.getBillingConfig().then(r => setCouponsEnabled(!!r.data?.data?.couponsEnabled)).catch(() => setCouponsEnabled(false));
+    const loadPublic = billingService.getPublicPlans().then(r => r.data?.data || []);
+    if (requestedPlan === 'fundador') {
+      Promise.all([billingService.getFounderOffer().then(r => r.data?.data).catch(() => null), loadPublic.catch(() => [])])
+        .then(([offer, publicPlans]) => {
+          setFounder(offer || { available: false });
+          if (offer?.available && offer.plan) {
+            setPlans([offer.plan]);
+            setSelectedPlan(offer.plan);
+            setSelectedPrice(findOption(offer.plan, 'Monthly'));
+          } else {
+            setPlans(publicPlans);
+            const pro = publicPlans.find(p => p.code === 'PRO');
+            if (pro) { setSelectedPlan(pro); setSelectedPrice(findOption(pro, 'Monthly')); }
+          }
+        });
+      return;
+    }
+    loadPublic.then(publicPlans => {
+      setPlans(publicPlans);
+      const wanted = publicPlans.find(p => p.code.toLowerCase() === requestedPlan);
+      if (wanted) { setSelectedPlan(wanted); setSelectedPrice(findOption(wanted, 'Monthly')); }
+    }).catch(() => toast('Não foi possível carregar os planos.', 'error'));
+  }, [requestedPlan]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const founderMode = founder?.available === true;
 
   useEffect(() => {
     const plan = plans.find(p => p.id === selectedPlan?.id) || null;
-    const price = plan?.prices?.find(p => p.billingCycle === billingCycle) || null;
+    const price = findOption(plan, billingCycle);
     setSelectedPlan(plan);
     setSelectedPrice(price);
     setPricing(null);
@@ -55,22 +81,17 @@ export function RegisterPage() {
     setCouponCode('');
   }, [billingCycle]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Valores vindos do backend (fonte da verdade); o front não calcula preço.
   const baseBreakdown = useMemo(() => {
     if (!selectedPrice) return null;
-    const totalCents = Math.round(selectedPrice.price * 100);
-    const discountPct = billingCycle === 'Quarterly' ? 10 : billingCycle === 'Semiannual' ? 15 : billingCycle === 'Yearly' ? 20 : 0;
-    const months = billingCycle === 'Quarterly' ? 3 : billingCycle === 'Semiannual' ? 6 : billingCycle === 'Yearly' ? 12 : 1;
-    const monthlyBase = months > 1 ? Math.round((totalCents / (1 - discountPct / 100)) / months) : totalCents;
-    const cycleBase = monthlyBase * months;
-    const cycleDiscount = cycleBase - totalCents;
     return {
-      cycleBaseAmountInCents: cycleBase,
-      cycleDiscountAmountInCents: cycleDiscount,
-      subtotalAfterCycleDiscountInCents: totalCents,
+      cycleBaseAmountInCents: selectedPrice.baseAmountInCents,
+      cycleDiscountAmountInCents: selectedPrice.baseAmountInCents - selectedPrice.finalAmountInCents,
+      subtotalAfterCycleDiscountInCents: selectedPrice.finalAmountInCents,
       couponDiscountAmountInCents: 0,
-      finalAmountInCents: totalCents
+      finalAmountInCents: selectedPrice.finalAmountInCents
     };
-  }, [selectedPrice, billingCycle]);
+  }, [selectedPrice]);
 
   const effectivePricing = pricing || baseBreakdown;
 
@@ -115,7 +136,7 @@ export function RegisterPage() {
   };
 
   const handleSelectPlan = async () => {
-    if (!selectedPlan || !selectedPrice || !selectedPlan.isAvailableForPurchase) {
+    if (!selectedPlan || !selectedPrice) {
       toast('Selecione um plano disponivel para contratacao.', 'error');
       return;
     }
@@ -123,7 +144,7 @@ export function RegisterPage() {
     try {
       await onboardingService.selectPlan(onboardingId, {
         platformPlanId: selectedPlan.id,
-        platformPlanPriceId: selectedPrice.id,
+        platformPlanPriceId: selectedPrice.platformPlanPriceId || null,
         billingCycle: cycleValues[billingCycle]
       });
       setStep(5);
@@ -172,7 +193,7 @@ export function RegisterPage() {
   const handlePayment = async () => {
     setLoading(true);
     try {
-      const res = await onboardingService.createCheckout(onboardingId, { couponCode: appliedCouponCode || null });
+      const res = await onboardingService.createCheckout(onboardingId, { couponCode: couponsEnabled ? appliedCouponCode || null : null });
       localStorage.setItem('onboarding_payment_pending_id', onboardingId);
       localStorage.setItem('onboarding_payment_checkout_url', res.data?.data?.checkoutUrl || '');
       const url = res.data?.data?.checkoutUrl;
@@ -273,48 +294,57 @@ export function RegisterPage() {
 
           {step === 4 && (
             <div className="space-y-4">
-              <h2 className="text-lg font-semibold text-gray-900 mb-2">Escolha seu plano</h2>
-              <div className="grid grid-cols-2 gap-2">
-                {Object.keys(cycleLabels).map(c => (
-                  <button key={c} onClick={() => setBillingCycle(c)} className={`py-2 text-xs font-medium rounded-lg border ${billingCycle === c ? 'bg-[var(--primary-strong)] text-white border-[var(--primary)]' : 'text-gray-600 border-gray-300'}`}>
-                    {cycleLabels[c]} {cycleBadges[c] ? `- ${cycleBadges[c]}` : ''}
-                  </button>
-                ))}
-              </div>
+              <h2 className="text-lg font-semibold text-gray-900 mb-2">{founderMode ? 'Oferta Fundador' : 'Escolha seu plano'}</h2>
+              {founder && !founderMode && (
+                <div className="rounded-2xl border border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] p-3 text-sm text-[var(--status-warning-text)]">
+                  As vagas da oferta Fundador foram encerradas. Você ainda pode assinar o Pro.
+                </div>
+              )}
+              {founderMode && (
+                <p className="text-sm text-gray-600">Restam <strong>{founder.remainingSlots}</strong> de {founder.totalSlots} vagas. Cobrança mensal.</p>
+              )}
+              {!founderMode && (
+                <div className="grid grid-cols-2 gap-2">
+                  {Object.keys(cycleLabels).map(c => (
+                    <button key={c} type="button" onClick={() => setBillingCycle(c)} className={`py-2 text-xs font-medium rounded-lg border ${billingCycle === c ? 'bg-[var(--primary-strong)] text-white border-[var(--primary)]' : 'text-gray-600 border-gray-300'}`}>
+                      {cycleLabels[c]} {cycleBadges[c] ? `- ${cycleBadges[c]}` : ''}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <div className="space-y-3">
+                {plans.length === 0 && <p className="text-sm text-gray-500">Nenhum plano disponível no momento.</p>}
                 {plans.map(plan => {
-                  const price = plan?.prices?.find(p => p.billingCycle === billingCycle);
+                  const option = findOption(plan, billingCycle);
                   const isSelected = selectedPlan?.id === plan.id;
-                  const months = billingCycle === 'Quarterly' ? 3 : billingCycle === 'Semiannual' ? 6 : billingCycle === 'Yearly' ? 12 : 1;
-                  const monthlyEquivalent = price ? (price.price / months) : null;
-
                   return (
                     <button
                       key={plan.id}
                       type="button"
-                      disabled={!plan.isAvailableForPurchase}
-                      onClick={() => { setSelectedPlan(plan); setSelectedPrice(price || null); setPricing(null); setAppliedCouponCode(null); setCouponCode(''); }}
-                      className={`w-full text-left border-2 rounded-2xl p-4 transition-all ${isSelected ? 'border-[var(--primary)] bg-[var(--primary-soft)]' : 'border-gray-200 hover:border-[var(--primary)]'} ${!plan.isAvailableForPurchase ? 'opacity-90 cursor-not-allowed' : ''}`}
+                      disabled={!option}
+                      onClick={() => { setSelectedPlan(plan); setSelectedPrice(option); setPricing(null); setAppliedCouponCode(null); setCouponCode(''); }}
+                      className={`w-full text-left border-2 rounded-2xl p-4 transition-all ${isSelected ? 'border-[var(--primary)] bg-[var(--primary-soft)]' : 'border-gray-200 hover:border-[var(--primary)]'} ${!option ? 'opacity-60 cursor-not-allowed' : ''}`}
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-3">
                         <div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <p className="font-semibold text-gray-900">{plan.name}</p>
-                            {plan.code === 'BASIC' ? <span className="text-[10px] font-semibold text-[var(--link)] bg-[var(--primary-soft)] px-2 py-0.5 rounded-full">Mais indicado para comecar</span> : null}
-                            {plan.isComingSoon ? <span className="text-[10px] font-semibold text-[var(--status-warning-text)] bg-[var(--status-warning-bg)] px-2 py-0.5 rounded-full">Em breve</span> : null}
+                            {plan.isRecommended ? <span className="text-[10px] font-semibold text-[var(--link)] bg-[var(--primary-soft)] px-2 py-0.5 rounded-full">Recomendado</span> : null}
                           </div>
-                          <p className="text-xs text-gray-500 mt-0.5">{plan.code === 'BASIC' ? 'O personal gerencia' : plan.code === 'PRO' ? 'O personal automatiza' : 'O personal cresce'}</p>
-                          <p className="text-xs text-gray-500 mt-1">{plan.hasUnlimitedStudents ? 'Alunos ilimitados' : `Ate ${plan.maxActiveStudents} alunos ativos`}</p>
+                          <p className="text-xs text-gray-500 mt-0.5">{planTaglines[plan.code] || plan.description}</p>
+                          <p className="text-xs text-gray-500 mt-1">{plan.hasUnlimitedStudents ? 'Alunos ilimitados' : `Até ${plan.maxActiveStudents} alunos ativos`}</p>
+                          {plan.code === 'ESSENCIAL' && <p className="text-xs text-gray-400 mt-1">Sem página pública, Explore, leads, chat, agenda e gamificação.</p>}
+                          {plan.code !== 'ESSENCIAL' && plan.features?.length > 0 && <p className="text-xs text-gray-400 mt-1">{plan.features.filter(f => ['PUBLIC_PAGE', 'LEADS', 'CHAT', 'SCHEDULE'].includes(f)).map(f => featureLabels[f]).join(' · ')}</p>}
                         </div>
-                        <div className="text-right">
-                          {price ? (
+                        <div className="text-right shrink-0">
+                          {option ? (
                             <>
-                              <p className="text-xl font-semibold text-[var(--link)]">R$ {price.price.toFixed(2).replace('.', ',')}</p>
+                              <p className="text-xl font-semibold text-[var(--link)]">{formatMoney(option.finalAmountInCents)}</p>
                               <p className="text-xs text-gray-400">/{cycleLabels[billingCycle].toLowerCase()}</p>
-                              {billingCycle !== 'Monthly' && <p className="text-xs text-[var(--status-success-text)]">equivale a R$ {monthlyEquivalent?.toFixed(2).replace('.', ',')}/mes</p>}
+                              {billingCycle !== 'Monthly' && <p className="text-xs text-[var(--status-success-text)]">equivale a {formatMoney(option.monthlyEquivalentInCents)}/mês</p>}
                             </>
-                          ) : <p className="text-sm text-gray-400">Indisponivel</p>}
+                          ) : <p className="text-sm text-gray-400">Indisponível neste ciclo</p>}
                         </div>
                       </div>
                     </button>
@@ -324,7 +354,7 @@ export function RegisterPage() {
 
               <div className="flex gap-3">
                 <Button variant="secondary" type="button" onClick={() => setStep(3)} className="flex-1">Voltar</Button>
-                <Button onClick={handleSelectPlan} loading={loading} disabled={!selectedPlan || !selectedPrice || !selectedPlan?.isAvailableForPurchase} className="flex-1">Continuar</Button>
+                <Button onClick={handleSelectPlan} loading={loading} disabled={!selectedPlan || !selectedPrice} className="flex-1">Continuar</Button>
               </div>
             </div>
           )}
@@ -337,24 +367,24 @@ export function RegisterPage() {
                 <div className="flex justify-between"><span>Preco cheio do ciclo</span><span>{formatMoney(effectivePricing?.cycleBaseAmountInCents || 0)}</span></div>
                 <div className="flex justify-between text-[var(--status-success-text)]"><span>Desconto do ciclo</span><span>- {formatMoney(effectivePricing?.cycleDiscountAmountInCents || 0)}</span></div>
                 <div className="flex justify-between"><span>Subtotal</span><span>{formatMoney(effectivePricing?.subtotalAfterCycleDiscountInCents || 0)}</span></div>
-                <div className="flex justify-between text-[var(--status-success-text)]"><span>Desconto do cupom</span><span>- {formatMoney(effectivePricing?.couponDiscountAmountInCents || 0)}</span></div>
+                {couponsEnabled && <div className="flex justify-between text-[var(--status-success-text)]"><span>Desconto do cupom</span><span>- {formatMoney(effectivePricing?.couponDiscountAmountInCents || 0)}</span></div>}
                 <div className="flex justify-between font-semibold text-base"><span>Total final</span><span>{formatMoney(effectivePricing?.finalAmountInCents || 0)}</span></div>
               </div>
 
-              <div className="space-y-2">
+              {couponsEnabled && <div className="space-y-2">
                 <Input label="Cupom de desconto (opcional)" value={couponCode} onChange={e => setCouponCode(e.target.value)} />
                 <div className="flex gap-2">
                   <Button type="button" size="sm" onClick={applyCoupon} loading={loading}>Aplicar</Button>
                   {appliedCouponCode && <Button type="button" size="sm" variant="secondary" onClick={removeCoupon}>Remover</Button>}
                 </div>
                 {appliedCouponCode && <p className="text-xs text-[var(--status-success-text)]">Cupom aplicado com sucesso.</p>}
-              </div>
+              </div>}
 
               <p className="text-xs text-gray-500">Voce sera redirecionado para pagamento seguro. A conta sera liberada apos confirmacao do pagamento.</p>
 
               <div className="flex gap-3">
                 <Button variant="secondary" type="button" onClick={() => setStep(4)} className="flex-1">Voltar</Button>
-                <Button onClick={handlePayment} loading={loading} className="flex-1">Continuar para pagamento</Button>
+                <Button onClick={handlePayment} loading={loading} disabled={loading} className="flex-1">Continuar para pagamento</Button>
               </div>
             </div>
           )}

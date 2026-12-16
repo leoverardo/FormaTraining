@@ -1,3 +1,4 @@
+using FitPlatform.Domain.Constants;
 using FitPlatform.Application.DTOs.PublicPage;
 using FitPlatform.Application.DTOs.Testimonials;
 using FitPlatform.Application.DTOs.Leads;
@@ -69,6 +70,7 @@ public class TrainerPublicPageController : ControllerBase
     }
 
     [HttpPut("api/trainer/public-page")]
+    [RequirePlanFeature(PlanFeatureCodes.PublicPage)]
     public async Task<IActionResult> UpdatePage([FromBody] PublicPageRequest request)
     {
         var result = await _service.UpdatePageAsync(_currentUser.TrainerId!.Value, request);
@@ -76,6 +78,7 @@ public class TrainerPublicPageController : ControllerBase
     }
 
     [HttpGet("api/trainer/public-page")]
+    [RequirePlanFeature(PlanFeatureCodes.PublicPage)]
     public async Task<IActionResult> GetPageSettings()
     {
         var result = await _service.GetTrainerSettingsAsync(_currentUser.TrainerId!.Value);
@@ -83,6 +86,7 @@ public class TrainerPublicPageController : ControllerBase
     }
 
     [HttpGet("api/testimonials")]
+    [RequirePlanFeature(PlanFeatureCodes.PublicPage)]
     public async Task<IActionResult> GetTestimonials()
     {
         var result = await _service.GetTestimonialsAsync(_currentUser.TrainerId!.Value);
@@ -90,6 +94,7 @@ public class TrainerPublicPageController : ControllerBase
     }
 
     [HttpPost("api/students/{studentId:guid}/testimonials")]
+    [RequirePlanFeature(PlanFeatureCodes.PublicPage)]
     public async Task<IActionResult> CreateTestimonial(Guid studentId, [FromBody] TestimonialRequest request)
     {
         var result = await _service.CreateTestimonialAsync(studentId, request, _currentUser.TrainerId!.Value);
@@ -97,6 +102,7 @@ public class TrainerPublicPageController : ControllerBase
     }
 
     [HttpPut("api/testimonials/{id:guid}")]
+    [RequirePlanFeature(PlanFeatureCodes.PublicPage)]
     public async Task<IActionResult> UpdateTestimonial(Guid id, [FromBody] TestimonialRequest request)
     {
         var result = await _service.UpdateTestimonialAsync(id, request, _currentUser.TrainerId!.Value);
@@ -104,6 +110,7 @@ public class TrainerPublicPageController : ControllerBase
     }
 
     [HttpGet("api/transformations")]
+    [RequirePlanFeature(PlanFeatureCodes.PublicPage)]
     public async Task<IActionResult> GetTransformations()
     {
         var result = await _service.GetTransformationsAsync(_currentUser.TrainerId!.Value);
@@ -111,6 +118,7 @@ public class TrainerPublicPageController : ControllerBase
     }
 
     [HttpPost("api/students/{studentId:guid}/transformations")]
+    [RequirePlanFeature(PlanFeatureCodes.PublicPage)]
     public async Task<IActionResult> CreateTransformation(Guid studentId, [FromBody] TransformationRequest request)
     {
         var result = await _service.CreateTransformationAsync(studentId, request, _currentUser.TrainerId!.Value);
@@ -118,6 +126,7 @@ public class TrainerPublicPageController : ControllerBase
     }
 
     [HttpGet("api/trainer/leads")]
+    [RequirePlanFeature(PlanFeatureCodes.Leads)]
     public async Task<IActionResult> GetLeads([FromServices] TrainerLeadService leadService)
     {
         var result = await leadService.GetForTrainerAsync(_currentUser.TrainerId!.Value);
@@ -125,6 +134,7 @@ public class TrainerPublicPageController : ControllerBase
     }
 
     [HttpPut("api/trainer/leads/{id:guid}/status")]
+    [RequirePlanFeature(PlanFeatureCodes.Leads)]
     public async Task<IActionResult> UpdateLeadStatus(Guid id, [FromBody] UpdateLeadStatusRequest request, [FromServices] TrainerLeadService leadService)
     {
         var result = await leadService.UpdateStatusAsync(_currentUser.TrainerId!.Value, id, request.Status);
@@ -132,6 +142,7 @@ public class TrainerPublicPageController : ControllerBase
     }
 
     [HttpPost("api/trainer/leads/{id:guid}/convert-to-student")]
+    [RequirePlanFeature(PlanFeatureCodes.Leads)]
     public async Task<IActionResult> ConvertLead(Guid id, [FromServices] TrainerLeadService leadService)
     {
         var result = await leadService.ConvertToStudentAsync(_currentUser.TrainerId!.Value, id);

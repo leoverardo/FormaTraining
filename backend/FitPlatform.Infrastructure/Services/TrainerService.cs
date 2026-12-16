@@ -1,3 +1,4 @@
+using FitPlatform.Infrastructure.Billing;
 using FitPlatform.Application.Common;
 using FitPlatform.Application.DTOs.Subscription;
 using FitPlatform.Application.DTOs.Trainer;
@@ -55,14 +56,16 @@ public class TrainerService
             var subscription = await _db.TrainerSubscriptions
                 .Include(ts => ts.PlatformPlan)
                 .Include(ts => ts.PlatformPlanPrice)
-                .Where(ts => ts.TrainerId == trainerId)
-                .OrderByDescending(ts => ts.CreatedAt)
+                .Where(ts => ts.TrainerId == trainerId
+                             && ts.Status != TrainerSubscriptionStatus.Pending
+                             && ts.Status != TrainerSubscriptionStatus.Abandoned)
+                .OrderByDescending(ts => ts.EndDate)
                 .FirstOrDefaultAsync();
 
             var hasUnlimitedStudents = subscription?.PlatformPlan?.HasUnlimitedStudents ?? false;
             var maxStudents = hasUnlimitedStudents ? 0 : (subscription?.PlatformPlan?.MaxActiveStudents ?? 0);
             var usagePct = maxStudents > 0 ? (double)activeStudents / maxStudents * 100 : 0;
-            var hasActiveSubscription = subscription?.Status == TrainerSubscriptionStatus.Active;
+            var hasActiveSubscription = subscription != null && SubscriptionRules.HasAccess(subscription, DateTime.UtcNow, BillingQueries.DefaultGracePeriodDays);
 
             var recentActivities = await _feedBuilder.GetTrainerRecentActivityAsync(trainerId, 15);
 
@@ -171,46 +174,6 @@ public class TrainerService
 
         await _db.SaveChangesAsync();
         return ApiResponse<TrainerProfileResponse>.Ok(MapProfile(trainer));
-    }
-
-    public async Task<ApiResponse<SubscriptionResponse>> GetSubscriptionAsync(Guid trainerId)
-    {
-        var subscription = await _db.TrainerSubscriptions
-            .Include(ts => ts.PlatformPlan)
-            .Include(ts => ts.PlatformPlanPrice)
-            .Include(ts => ts.Payments)
-            .Where(ts => ts.TrainerId == trainerId)
-            .OrderByDescending(ts => ts.CreatedAt)
-            .FirstOrDefaultAsync();
-
-        if (subscription == null) return ApiResponse<SubscriptionResponse>.Fail("Nenhuma assinatura encontrada.");
-
-        return ApiResponse<SubscriptionResponse>.Ok(new SubscriptionResponse
-        {
-            Id = subscription.Id,
-            PlanName = subscription.PlatformPlan.Name,
-            MonthlyPrice = subscription.PlatformPlan.MonthlyPrice,
-            MaxActiveStudents = subscription.PlatformPlan.MaxActiveStudents,
-            HasUnlimitedStudents = subscription.PlatformPlan.HasUnlimitedStudents,
-            Status = subscription.Status.ToString(),
-            BillingCycle = subscription.BillingCycle.ToString(),
-            CurrentCyclePrice = subscription.PlatformPlanPrice?.Price,
-            StartDate = subscription.StartDate,
-            EndDate = subscription.EndDate,
-            MercadoPagoSubscriptionId = subscription.MercadoPagoSubscriptionId,
-            AbacatePaySubscriptionId = subscription.AbacatePaySubscriptionId,
-            AbacatePayCheckoutId = subscription.AbacatePayCheckoutId,
-            CheckoutUrl = subscription.InitPoint,
-            Payments = subscription.Payments.OrderByDescending(p => p.CreatedAt).Select(p => new PaymentHistoryItem
-            {
-                Id = p.Id,
-                Amount = p.Amount,
-                Status = p.Status.ToString(),
-                Provider = p.Provider,
-                PaidAt = p.PaidAt,
-                CreatedAt = p.CreatedAt
-            }).ToList()
-        });
     }
 
     private static TrainerProfileResponse MapProfile(Domain.Entities.Trainer t) => new()

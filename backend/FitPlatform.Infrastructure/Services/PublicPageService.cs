@@ -1,3 +1,5 @@
+using FitPlatform.Domain.Constants;
+using FitPlatform.Infrastructure.Billing;
 using FitPlatform.Application.Common;
 using FitPlatform.Application.DTOs.PublicPage;
 using FitPlatform.Application.DTOs.ServiceSales;
@@ -28,9 +30,7 @@ public class PublicPageService
         var trainer = await _db.Trainers.Include(t => t.User)
             .FirstOrDefaultAsync(t => t.PublicSlug == slug
                                       && t.PublicPageEnabled
-                                      && _db.TrainerSubscriptions.Any(s => s.TrainerId == t.Id
-                                                                            && s.Status == TrainerSubscriptionStatus.Active
-                                                                            && s.EndDate >= DateTime.UtcNow));
+                                      && BillingQueries.TrainersWithFeature(_db, PlanFeatureCodes.PublicPage, DateTime.UtcNow, BillingQueries.DefaultGracePeriodDays).Contains(t.Id));
         if (trainer == null) return ApiResponse<PublicPageResponse>.Fail("Página não encontrada.");
 
         var testimonials = await _db.StudentTestimonials

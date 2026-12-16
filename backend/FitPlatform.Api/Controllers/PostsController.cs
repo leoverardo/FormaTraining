@@ -1,3 +1,4 @@
+using FitPlatform.Domain.Constants;
 using FitPlatform.Application.DTOs.Posts;
 using FitPlatform.Api.Authorization;
 using FitPlatform.Application.Interfaces;
@@ -11,6 +12,7 @@ namespace FitPlatform.Api.Controllers;
 [Route("api/posts")]
 [Authorize(Roles = "Trainer")]
 [RequireActiveTrainerSubscription]
+[RequirePlanFeature(PlanFeatureCodes.PostsFeed)]
 public class PostsController : ControllerBase
 {
     private readonly PostService _service;

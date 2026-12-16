@@ -1,3 +1,4 @@
+using FitPlatform.Domain.Constants;
 using FitPlatform.Application.DTOs.Gamification;
 using FitPlatform.Api.Authorization;
 using FitPlatform.Application.Interfaces;
@@ -10,6 +11,7 @@ namespace FitPlatform.Api.Controllers;
 [ApiController]
 [Route("api/student/gamification")]
 [Authorize(Roles = "Student")]
+[RequirePlanFeature(PlanFeatureCodes.Gamification)]
 public class StudentGamificationController : ControllerBase
 {
     private readonly GamificationService _service;
@@ -47,6 +49,7 @@ public class StudentGamificationController : ControllerBase
 [Route("api/trainer/students/{studentId:guid}/gamification")]
 [Authorize(Roles = "Trainer")]
 [RequireActiveTrainerSubscription]
+[RequirePlanFeature(PlanFeatureCodes.Gamification)]
 public class TrainerGamificationController : ControllerBase
 {
     private readonly GamificationService _service;

@@ -808,6 +808,10 @@ namespace FitPlatform.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<string>("Outcome")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<DateTime?>("ProcessedAt")
                         .HasColumnType("datetime2");
 
@@ -845,9 +849,6 @@ namespace FitPlatform.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("AbacatePayProductId")
-                        .HasColumnType("nvarchar(max)");
-
                     b.Property<int>("BasePriceInCents")
                         .HasColumnType("int");
 
@@ -872,6 +873,10 @@ namespace FitPlatform.Infrastructure.Migrations
 
                     b.Property<Guid>("PlatformPlanId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ProviderProductId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -927,11 +932,28 @@ namespace FitPlatform.Infrastructure.Migrations
                     b.Property<bool>("Active")
                         .HasColumnType("bit");
 
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<string>("Description")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("HasUnlimitedStudents")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsAvailableForPurchase")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsComingSoon")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsPublic")
+                        .HasColumnType("bit");
 
                     b.Property<int>("MaxActiveStudents")
                         .HasColumnType("int");
@@ -950,6 +972,9 @@ namespace FitPlatform.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Active");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
 
                     b.ToTable("PlatformPlans");
                 });
@@ -2623,7 +2648,7 @@ namespace FitPlatform.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("AbacatePayCheckoutId")
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("AbacatePayCustomerId")
                         .HasColumnType("nvarchar(max)");
@@ -2631,10 +2656,25 @@ namespace FitPlatform.Infrastructure.Migrations
                     b.Property<string>("AbacatePaySubscriptionId")
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<DateTime?>("AbandonedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<int>("BaseAmountInCents")
                         .HasColumnType("int");
 
                     b.Property<int>("BillingCycle")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("CancelAtPeriodEnd")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("CancelRequestedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("CanceledAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ContractedPriceInCents")
                         .HasColumnType("int");
 
                     b.Property<string>("CouponCodeApplied")
@@ -2652,6 +2692,9 @@ namespace FitPlatform.Infrastructure.Migrations
                     b.Property<DateTime>("EndDate")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("ExpiredAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<int>("FinalAmountInCents")
                         .HasColumnType("int");
 
@@ -2661,11 +2704,23 @@ namespace FitPlatform.Infrastructure.Migrations
                     b.Property<string>("LastPaymentStatus")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateTime?>("LastProviderEventAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("LegacyPlatformPlanId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("MercadoPagoPayerId")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("MercadoPagoSubscriptionId")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("PastDueSince")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("PlanBillingOptionId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("PlatformPlanId")
                         .HasColumnType("uniqueidentifier");
@@ -2676,6 +2731,19 @@ namespace FitPlatform.Infrastructure.Migrations
                     b.Property<string>("Provider")
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ProviderProductId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid?>("ReplacesSubscriptionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ScheduledChangeRequestedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ScheduledPlanBillingOptionId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("StartDate")
                         .HasColumnType("datetime2");
@@ -2694,7 +2762,11 @@ namespace FitPlatform.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AbacatePayCheckoutId");
+
                     b.HasIndex("AbacatePaySubscriptionId");
+
+                    b.HasIndex("PlanBillingOptionId");
 
                     b.HasIndex("PlatformPlanId");
 
@@ -2702,9 +2774,17 @@ namespace FitPlatform.Infrastructure.Migrations
 
                     b.HasIndex("Provider");
 
+                    b.HasIndex("ScheduledPlanBillingOptionId");
+
                     b.HasIndex("TrainerId");
 
                     b.HasIndex("TrainerOnboardingId");
+
+                    b.HasIndex("Status", "EndDate");
+
+                    b.HasIndex(new[] { "TrainerId" }, "IX_TrainerSubscriptions_TrainerId_Pending")
+                        .IsUnique()
+                        .HasFilter("[Status] = 2");
 
                     b.ToTable("TrainerSubscriptions");
                 });
@@ -3510,7 +3590,7 @@ namespace FitPlatform.Infrastructure.Migrations
                         .IsRequired();
 
                     b.HasOne("FitPlatform.Domain.Entities.PlatformPlan", "PlatformPlan")
-                        .WithMany()
+                        .WithMany("PlanFeatures")
                         .HasForeignKey("PlatformPlanId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -4085,6 +4165,11 @@ namespace FitPlatform.Infrastructure.Migrations
 
             modelBuilder.Entity("FitPlatform.Domain.Entities.TrainerSubscription", b =>
                 {
+                    b.HasOne("FitPlatform.Domain.Entities.PlanBillingOption", "PlanBillingOption")
+                        .WithMany()
+                        .HasForeignKey("PlanBillingOptionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("FitPlatform.Domain.Entities.PlatformPlan", "PlatformPlan")
                         .WithMany("Subscriptions")
                         .HasForeignKey("PlatformPlanId")
@@ -4096,15 +4181,24 @@ namespace FitPlatform.Infrastructure.Migrations
                         .HasForeignKey("PlatformPlanPriceId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("FitPlatform.Domain.Entities.PlanBillingOption", "ScheduledPlanBillingOption")
+                        .WithMany()
+                        .HasForeignKey("ScheduledPlanBillingOptionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("FitPlatform.Domain.Entities.Trainer", "Trainer")
                         .WithMany("Subscriptions")
                         .HasForeignKey("TrainerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("PlanBillingOption");
+
                     b.Navigation("PlatformPlan");
 
                     b.Navigation("PlatformPlanPrice");
+
+                    b.Navigation("ScheduledPlanBillingOption");
 
                     b.Navigation("Trainer");
                 });
@@ -4338,6 +4432,8 @@ namespace FitPlatform.Infrastructure.Migrations
 
             modelBuilder.Entity("FitPlatform.Domain.Entities.PlatformPlan", b =>
                 {
+                    b.Navigation("PlanFeatures");
+
                     b.Navigation("Prices");
 
                     b.Navigation("Subscriptions");

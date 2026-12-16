@@ -1,3 +1,5 @@
+using FitPlatform.Domain.Constants;
+using FitPlatform.Infrastructure.Billing;
 using FitPlatform.Application.Common;
 using FitPlatform.Application.DTOs.Leads;
 using FitPlatform.Domain.Entities;
@@ -17,9 +19,7 @@ public class TrainerLeadService
     {
         var trainer = await _db.Trainers.FirstOrDefaultAsync(t => t.Id == trainerId
                                                                && t.PublicPageEnabled
-                                                               && _db.TrainerSubscriptions.Any(s => s.TrainerId == t.Id
-                                                                                                     && s.Status == TrainerSubscriptionStatus.Active
-                                                                                                     && s.EndDate >= DateTime.UtcNow));
+                                                               && BillingQueries.TrainersWithFeature(_db, PlanFeatureCodes.Leads, DateTime.UtcNow, BillingQueries.DefaultGracePeriodDays).Contains(t.Id));
         if (trainer == null) return ApiResponse<TrainerLeadResponse>.Fail("Trainer não encontrado.");
 
         var lead = new TrainerLead
@@ -43,9 +43,7 @@ public class TrainerLeadService
     {
         var trainer = await _db.Trainers.FirstOrDefaultAsync(t => t.PublicSlug == slug
                                                                   && t.PublicPageEnabled
-                                                                  && _db.TrainerSubscriptions.Any(s => s.TrainerId == t.Id
-                                                                                                        && s.Status == TrainerSubscriptionStatus.Active
-                                                                                                        && s.EndDate >= DateTime.UtcNow));
+                                                                  && BillingQueries.TrainersWithFeature(_db, PlanFeatureCodes.Leads, DateTime.UtcNow, BillingQueries.DefaultGracePeriodDays).Contains(t.Id));
         if (trainer == null) return ApiResponse<TrainerLeadResponse>.Fail("Trainer não encontrado.");
         return await CreateByTrainerIdAsync(trainer.Id, request, studentProfileId);
     }
@@ -95,7 +93,8 @@ public class TrainerLeadService
 
         var sub = await _db.TrainerSubscriptions
             .Include(x => x.PlatformPlan)
-            .Where(x => x.TrainerId == trainerId && x.Status == TrainerSubscriptionStatus.Active)
+            .Where(x => x.TrainerId == trainerId)
+            .Where(SubscriptionRules.HasAccess(DateTime.UtcNow, BillingQueries.DefaultGracePeriodDays))
             .OrderByDescending(x => x.CreatedAt)
             .FirstOrDefaultAsync();
 
@@ -103,7 +102,7 @@ public class TrainerLeadService
 
         var activeCount = await _db.Students.CountAsync(s => s.TrainerId == trainerId && s.Status == StudentStatus.Active);
         if (!sub.PlatformPlan.HasUnlimitedStudents && activeCount >= sub.PlatformPlan.MaxActiveStudents)
-            return ApiResponse<object>.Fail($"Limite do plano atingido ({sub.PlatformPlan.MaxActiveStudents} alunos ativos).");
+            return ApiResponse<object>.Fail($"Limite do plano atingido ({sub.PlatformPlan.MaxActiveStudents} alunos ativos). Faça upgrade para o Pro para ter alunos ilimitados.", ["STUDENT_LIMIT_REACHED"]);
 
         var student = new Student
         {

@@ -121,13 +121,22 @@ public class OnboardingService
 
         var price = await _db.PlatformPlanPrices
             .Include(p => p.PlatformPlan)
-            .FirstOrDefaultAsync(p => p.Id == request.PlatformPlanPriceId && p.PlatformPlanId == request.PlatformPlanId && p.Active);
+            .FirstOrDefaultAsync(p => p.PlatformPlanId == request.PlatformPlanId
+                                      && p.Active
+                                      && (request.PlatformPlanPriceId.HasValue
+                                          ? p.Id == request.PlatformPlanPriceId.Value
+                                          : p.BillingCycle == request.BillingCycle));
         if (price == null) return ApiResponse<TrainerOnboardingResponse>.Fail("Plano ou preço não encontrado.");
-        if (!price.PlatformPlan.IsAvailableForPurchase)
+        if (!price.PlatformPlan.Active || !price.PlatformPlan.IsAvailableForPurchase)
             return ApiResponse<TrainerOnboardingResponse>.Fail("Este plano ainda não está disponível para contratação.");
+        if (price.BillingCycle != request.BillingCycle)
+            return ApiResponse<TrainerOnboardingResponse>.Fail("Ciclo de cobrança inválido para este preço.");
+        var hasOption = await _db.PlanBillingOptions.AnyAsync(o => o.PlatformPlanId == request.PlatformPlanId && o.BillingCycle == request.BillingCycle && o.IsActive);
+        if (!hasOption)
+            return ApiResponse<TrainerOnboardingResponse>.Fail("Ciclo de cobrança indisponível para este plano.");
 
         onboarding.SelectedPlatformPlanId = request.PlatformPlanId;
-        onboarding.SelectedPlatformPlanPriceId = request.PlatformPlanPriceId;
+        onboarding.SelectedPlatformPlanPriceId = price.Id;
         onboarding.BillingCycle = request.BillingCycle;
         onboarding.Status = OnboardingStatus.WaitingPayment;
         onboarding.UpdatedAt = DateTime.UtcNow;
@@ -140,6 +149,8 @@ public class OnboardingService
     public async Task<ApiResponse<OnboardingPricingPreviewResponse>> ValidateCouponPreviewAsync(Guid onboardingId, string? couponCode, CancellationToken cancellationToken = default)
     {
         var onboarding = await _db.TrainerOnboardings.FirstOrDefaultAsync(x => x.Id == onboardingId, cancellationToken);
+        if (!_paymentService.CouponsEnabled)
+            return ApiResponse<OnboardingPricingPreviewResponse>.Fail("Cupons indisponíveis.", [BillingErrorCodes.CouponsDisabled]);
         if (onboarding == null) return ApiResponse<OnboardingPricingPreviewResponse>.Fail("Onboarding não encontrado.");
         if (!onboarding.SelectedPlatformPlanId.HasValue || !onboarding.BillingCycle.HasValue)
             return ApiResponse<OnboardingPricingPreviewResponse>.Fail("Selecione plano e ciclo antes de validar cupom.");
@@ -239,12 +250,10 @@ public class OnboardingService
             _db.Users.Add(user);
             await _db.SaveChangesAsync(cancellationToken);
         }
-        else
+        else if (user.IsActive || onboarding.CreatedUserId != user.Id)
         {
-            user.IsActive = false;
-            user.MustChangePassword = true;
-            user.UpdatedAt = DateTime.UtcNow;
-            await _db.SaveChangesAsync(cancellationToken);
+            // M9: nunca desativar uma conta existente a partir de um onboarding público.
+            return ApiResponse<SubscriptionResponse>.Fail("Este e-mail já possui uma conta. Entre e assine pela área do personal.");
         }
 
         var trainer = await _db.Trainers.FirstOrDefaultAsync(t => t.UserId == user.Id, cancellationToken);
@@ -291,7 +300,7 @@ public class OnboardingService
             PlatformPlanId = onboarding.SelectedPlatformPlanId.Value,
             PlatformPlanPriceId = onboarding.SelectedPlatformPlanPriceId,
             BillingCycle = onboarding.BillingCycle.Value,
-            CouponCode = request.CouponCode
+            CouponCode = _paymentService.CouponsEnabled ? request.CouponCode : null
         }, cancellationToken);
     }
 
@@ -338,7 +347,8 @@ public class OnboardingService
             BillingCycle = billingCycle,
             Status = TrainerSubscriptionStatus.Active,
             StartDate = DateTime.UtcNow,
-            EndDate = endDate
+            EndDate = endDate,
+            Provider = "Simulation"
         };
         _db.TrainerSubscriptions.Add(subscription);
 
@@ -359,7 +369,7 @@ public class OnboardingService
         onboarding.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         await _passwordSetup.GenerateAndSendSetupTokenAsync(user, onboarding.SelectedPlan?.Name ?? "FitPlatform", isStudent: false);
-        return ApiResponse<TrainerOnboardingResponse>.Ok(MapResponse(onboarding), "Conta criada com sucesso! Verifique o console para o link de definição de senha.");
+        return ApiResponse<TrainerOnboardingResponse>.Ok(MapResponse(onboarding), "Conta criada com sucesso! (Development) O link de definição de senha foi registrado no log.");
     }
 
     private static TrainerOnboardingResponse MapResponse(TrainerOnboarding o) => new()

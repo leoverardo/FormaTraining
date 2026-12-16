@@ -1,4 +1,5 @@
-﻿using FitPlatform.Domain.Entities;
+using FitPlatform.Domain.Constants;
+using FitPlatform.Domain.Entities;
 using FitPlatform.Domain.Enums;
 using FitPlatform.Infrastructure.Data;
 using Microsoft.Data.SqlClient;
@@ -8,48 +9,86 @@ namespace FitPlatform.Infrastructure.Seed;
 
 public static class DatabaseSeeder
 {
+    private sealed record CatalogPlan(string Code, string Name, string Description, decimal MonthlyPrice, int MaxStudents, bool Unlimited, bool IsPublic, int[] FinalPrices, string[] Features);
+
+    // Mesmo catálogo da migration V23 (fonte da verdade em SQL Server). Usado em bancos vazios e nos testes.
+    private static readonly CatalogPlan[] Catalog =
+    {
+        new(PlanCodes.Essencial, "Essencial", "Para organizar alunos, treinos e evolução em um só lugar.", 29.90m, 15, false, true,
+            [2990, 8073, 15249, 28704], PlanFeatureCodes.Essencial),
+        new(PlanCodes.Pro, "Pro", "Alunos ilimitados, página pública, Explore, leads, chat, agenda e gamificação.", 59.90m, 0, true, true,
+            [5990, 16173, 30549, 57504], PlanFeatureCodes.Pro),
+        new(PlanCodes.ProFundador, "Pro Fundador", "Oferta de lançamento: tudo do Pro por R$ 29,90/mês.", 29.90m, 0, true, false,
+            [2990], PlanFeatureCodes.Pro)
+    };
+
+    private static readonly (BillingFrequency Cycle, int Months, decimal Discount)[] Cycles =
+    {
+        (BillingFrequency.Monthly, 1, 0m), (BillingFrequency.Quarterly, 3, 10m), (BillingFrequency.Semiannual, 6, 15m), (BillingFrequency.Yearly, 12, 20m)
+    };
+
+    /// <summary>Garante ESSENCIAL, PRO e PRO_FUNDADOR com preços, opções e features. Idempotente; não mexe em IDs de produto.</summary>
+    public static async Task EnsurePlanCatalogAsync(AppDbContext context)
+    {
+        var features = await context.PlatformFeatures.ToListAsync();
+        foreach (var code in PlanFeatureCodes.Pro)
+        {
+            if (features.Any(f => f.Code == code)) continue;
+            var feature = new PlatformFeature { Id = Guid.NewGuid(), Code = code, Name = code, Active = true };
+            context.PlatformFeatures.Add(feature);
+            features.Add(feature);
+        }
+
+        foreach (var def in Catalog)
+        {
+            var plan = await context.PlatformPlans.FirstOrDefaultAsync(p => p.Code == def.Code);
+            if (plan == null)
+            {
+                plan = new PlatformPlan
+                {
+                    Id = Guid.NewGuid(), Code = def.Code, Name = def.Name, Description = def.Description, MonthlyPrice = def.MonthlyPrice,
+                    MaxActiveStudents = def.MaxStudents, HasUnlimitedStudents = def.Unlimited, Active = true, IsPublic = def.IsPublic,
+                    IsComingSoon = false, IsAvailableForPurchase = true
+                };
+                context.PlatformPlans.Add(plan);
+            }
+
+            for (var i = 0; i < def.FinalPrices.Length; i++)
+            {
+                var (cycle, months, discount) = Cycles[i];
+                var final = def.FinalPrices[i];
+                if (!await context.PlatformPlanPrices.AnyAsync(p => p.PlatformPlanId == plan.Id && p.BillingCycle == cycle))
+                    context.PlatformPlanPrices.Add(new PlatformPlanPrice { Id = Guid.NewGuid(), PlatformPlanId = plan.Id, BillingCycle = cycle, Price = final / 100m, Active = true });
+                if (!await context.PlanBillingOptions.AnyAsync(o => o.PlatformPlanId == plan.Id && o.BillingCycle == cycle))
+                    context.PlanBillingOptions.Add(new PlanBillingOption
+                    {
+                        Id = Guid.NewGuid(), PlatformPlanId = plan.Id, BillingCycle = cycle, MonthsCount = months, CycleDiscountPercent = discount,
+                        BasePriceInCents = (int)(def.MonthlyPrice * 100) * months, FinalPriceInCents = final, IsActive = true
+                    });
+            }
+
+            foreach (var feature in features.Where(f => PlanFeatureCodes.Pro.Contains(f.Code)))
+            {
+                if (await context.PlatformPlanFeatures.AnyAsync(pf => pf.PlatformPlanId == plan.Id && pf.PlatformFeatureId == feature.Id)) continue;
+                context.PlatformPlanFeatures.Add(new PlatformPlanFeature
+                {
+                    Id = Guid.NewGuid(), PlatformPlanId = plan.Id, PlatformFeatureId = feature.Id, Enabled = def.Features.Contains(feature.Code)
+                });
+            }
+        }
+        await context.SaveChangesAsync();
+    }
+
     public static async Task SeedAsync(AppDbContext context)
     {
+        await EnsurePlanCatalogAsync(context);
         if (await context.Users.AnyAsync()) return;
 
-        // Plans
-        var basicPlan = new PlatformPlan
-        {
-            Id = Guid.NewGuid(),
-            Code = "BASIC",
-            Name = "Basic",
-            Description = "Tudo que o personal precisa para gerenciar alunos, montar treinos e acompanhar a evolução em uma plataforma profissional.",
-            MonthlyPrice = 59.90m,
-            MaxActiveStudents = 0,
-            HasUnlimitedStudents = true,
-            Active = true,
-            IsPublic = true,
-            IsComingSoon = false,
-            IsAvailableForPurchase = true
-        };
-        var proPlan = new PlatformPlan { Id = Guid.NewGuid(), Code = "PRO", Name = "Pro", Description = "Para automatizar atendimento e retenção", MonthlyPrice = 197.00m, MaxActiveStudents = 50, HasUnlimitedStudents = false, Active = true, IsPublic = true, IsComingSoon = true, IsAvailableForPurchase = false };
-        var growthPlan = new PlatformPlan { Id = Guid.NewGuid(), Code = "GROWTH", Name = "Growth", Description = "Para captar alunos e crescer o negócio", MonthlyPrice = 297.00m, MaxActiveStudents = 100, HasUnlimitedStudents = false, Active = true, IsPublic = true, IsComingSoon = true, IsAvailableForPurchase = false };
-        await context.PlatformPlans.AddRangeAsync(basicPlan, proPlan, growthPlan);
+        var proPlan = await context.PlatformPlans.FirstAsync(p => p.Code == PlanCodes.Pro);
+        var proMonthlyPrice = await context.PlatformPlanPrices.FirstAsync(p => p.PlatformPlanId == proPlan.Id && p.BillingCycle == BillingFrequency.Monthly);
+        var proMonthlyOption = await context.PlanBillingOptions.FirstAsync(o => o.PlatformPlanId == proPlan.Id && o.BillingCycle == BillingFrequency.Monthly);
 
-        // Plan prices per billing cycle
-        var prices = new List<PlatformPlanPrice>
-        {
-            new() { Id = Guid.NewGuid(), PlatformPlanId = basicPlan.Id, BillingCycle = BillingFrequency.Monthly,   Price = 59.90m, Active = true },
-            new() { Id = Guid.NewGuid(), PlatformPlanId = basicPlan.Id, BillingCycle = BillingFrequency.Quarterly, Price = 161.73m, Active = true },
-            new() { Id = Guid.NewGuid(), PlatformPlanId = basicPlan.Id, BillingCycle = BillingFrequency.Semiannual, Price = 305.49m, Active = true },
-            new() { Id = Guid.NewGuid(), PlatformPlanId = basicPlan.Id, BillingCycle = BillingFrequency.Yearly,    Price = 575.04m, Active = true },
-            new() { Id = Guid.NewGuid(), PlatformPlanId = proPlan.Id,     BillingCycle = BillingFrequency.Monthly,   Price = 197.00m,  Active = true },
-            new() { Id = Guid.NewGuid(), PlatformPlanId = proPlan.Id,     BillingCycle = BillingFrequency.Quarterly, Price = 547.00m,  Active = true },
-            new() { Id = Guid.NewGuid(), PlatformPlanId = proPlan.Id,     BillingCycle = BillingFrequency.Semiannual, Price = 1004.70m, Active = true },
-            new() { Id = Guid.NewGuid(), PlatformPlanId = proPlan.Id,     BillingCycle = BillingFrequency.Yearly,    Price = 1997.00m, Active = true },
-            new() { Id = Guid.NewGuid(), PlatformPlanId = growthPlan.Id,  BillingCycle = BillingFrequency.Monthly,   Price = 297.00m,  Active = true },
-            new() { Id = Guid.NewGuid(), PlatformPlanId = growthPlan.Id,  BillingCycle = BillingFrequency.Quarterly, Price = 797.00m,  Active = true },
-            new() { Id = Guid.NewGuid(), PlatformPlanId = growthPlan.Id,  BillingCycle = BillingFrequency.Semiannual, Price = 1514.70m, Active = true },
-            new() { Id = Guid.NewGuid(), PlatformPlanId = growthPlan.Id,  BillingCycle = BillingFrequency.Yearly,    Price = 2997.00m, Active = true },
-        };
-        await context.PlatformPlanPrices.AddRangeAsync(prices);
-
-        // Users
+        // Users (somente para ambientes locais: o SeedAsync só roda quando não há usuários)
         var ownerUser = new User { Id = Guid.NewGuid(), Name = "Admin Plataforma", Email = "admin@test.com", PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"), Role = UserRole.Owner, IsActive = true };
         var trainerUser = new User { Id = Guid.NewGuid(), Name = "Carlos Trainer", Email = "trainer@test.com", PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"), Role = UserRole.Trainer, IsActive = true };
         var studentUser = new User { Id = Guid.NewGuid(), Name = "João Silva", Email = "aluno@test.com", PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"), Role = UserRole.Student, IsActive = true };
@@ -66,12 +105,12 @@ public static class DatabaseSeeder
         var student = new Student { Id = Guid.NewGuid(), UserId = studentUser.Id, TrainerId = trainer.Id, Phone = "(11) 88888-8888", Goal = "Hipertrofia", Notes = "Sem lesões", Status = StudentStatus.Active };
         await context.Students.AddAsync(student);
 
-        var basicMonthlyPrice = prices.First(p => p.PlatformPlanId == basicPlan.Id && p.BillingCycle == BillingFrequency.Monthly);
         var subscription = new TrainerSubscription
         {
-            Id = Guid.NewGuid(), TrainerId = trainer.Id, PlatformPlanId = basicPlan.Id,
-            PlatformPlanPriceId = basicMonthlyPrice.Id, BillingCycle = BillingFrequency.Monthly,
-            Status = TrainerSubscriptionStatus.Active, StartDate = DateTime.UtcNow, EndDate = DateTime.UtcNow.AddMonths(1)
+            Id = Guid.NewGuid(), TrainerId = trainer.Id, PlatformPlanId = proPlan.Id,
+            PlatformPlanPriceId = proMonthlyPrice.Id, PlanBillingOptionId = proMonthlyOption.Id, BillingCycle = BillingFrequency.Monthly,
+            Status = TrainerSubscriptionStatus.Active, StartDate = DateTime.UtcNow, EndDate = DateTime.UtcNow.AddMonths(1),
+            Provider = "Seed", FinalAmountInCents = proMonthlyOption.FinalPriceInCents, ContractedPriceInCents = proMonthlyOption.FinalPriceInCents
         };
         await context.TrainerSubscriptions.AddAsync(subscription);
 
@@ -245,26 +284,7 @@ public static class DatabaseSeeder
         trainer.Longitude = -46.633308;
         trainer.Specialties = "Hipertrofia,Emagrecimento,Consultoria Online";
 
-        // Platform features
-        var features = new[]
-        {
-            ("STUDENT_PROGRESS", "Progresso do aluno"), ("PROGRESS_PHOTOS", "Fotos de progresso"),
-            ("WEEKLY_CHECKIN", "Check-in semanal"), ("WORKOUT_COMPLETION", "Conclusão de treino"),
-            ("EXERCISE_LIBRARY", "Biblioteca de exercícios"), ("WORKOUT_TEMPLATES", "Templates de treino"),
-            ("PUBLIC_PROFILE_PAGE", "Página pública"), ("NOTIFICATIONS", "Notificações"),
-            ("REPORTS", "Relatórios"), ("VISUAL_CUSTOMIZATION", "Personalização visual"),
-            ("ANAMNESIS", "Anamnese"), ("INTERNAL_NOTES", "Notas internas"),
-            ("TESTIMONIALS", "Depoimentos"), ("PROGRESS_COMMENTS", "Comentários no progresso"),
-        };
-        var featureEntities = features.Select(f => new PlatformFeature { Id = Guid.NewGuid(), Code = f.Item1, Name = f.Item2, Active = true }).ToList();
-        await context.PlatformFeatures.AddRangeAsync(featureEntities);
-
-        // Enable all features on all plans by default
-        var planFeatures = new List<PlatformPlanFeature>();
-        foreach (var plan in new[] { basicPlan, proPlan, growthPlan })
-            foreach (var feature in featureEntities)
-                planFeatures.Add(new PlatformPlanFeature { Id = Guid.NewGuid(), PlatformPlanId = plan.Id, PlatformFeatureId = feature.Id, Enabled = true });
-        await context.PlatformPlanFeatures.AddRangeAsync(planFeatures);
+        // Features de plano: criadas por EnsurePlanCatalogAsync (migration V23 em SQL Server).
 
         // Exercise library (20 exercises)
         var libItems = new[]

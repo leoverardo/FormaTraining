@@ -53,6 +53,7 @@ import { TrainerPublicPage } from './pages/public/TrainerPublicPage';
 import { PrivacyPolicyPage, TermsOfUsePage } from './pages/public/LegalPages';
 import { BrandPage } from './pages/brand/BrandPage';
 import { LandingPage } from './pages/marketing/LandingPage';
+import { FounderPage } from './pages/marketing/FounderPage';
 import { PrivacySettingsPage } from './pages/shared/PrivacySettingsPage';
 import { OwnerPrivacyPage } from './pages/owner/OwnerPrivacyPage';
 
@@ -82,6 +83,7 @@ export default function App() {
             <Routes>
             <Route path="/" element={<HomeRedirect />} />
             <Route path="/landing" element={<LandingPage />} />
+            <Route path="/fundador" element={<FounderPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/student/register" element={<StudentRegisterPage />} />

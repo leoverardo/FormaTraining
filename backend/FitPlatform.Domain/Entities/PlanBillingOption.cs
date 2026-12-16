@@ -11,7 +11,8 @@ public class PlanBillingOption : BaseEntity
     public decimal CycleDiscountPercent { get; set; }
     public int BasePriceInCents { get; set; }
     public int FinalPriceInCents { get; set; }
-    public string? AbacatePayProductId { get; set; }
+    /// <summary>ID do produto recorrente na AbacatePay. Pode ser sobrescrito por AbacatePay:Products:{CODE}:{CICLO}.</summary>
+    public string? ProviderProductId { get; set; }
     public bool IsActive { get; set; } = true;
 
     public PlatformPlan PlatformPlan { get; set; } = null!;

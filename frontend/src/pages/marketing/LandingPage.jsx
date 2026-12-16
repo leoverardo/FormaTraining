@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, ChevronRight, Dumbbell, HeartPulse, Menu, Plus, UsersRound, X } from 'lucide-react';
 import { BrandLogo } from '../../components/brand/BrandLogo';
@@ -13,13 +13,28 @@ import { useMotionPreference } from '../../features/motion/useMotionPreference';
 import { useTheme } from '../../contexts/ThemeContext';
 import { CardFanCarousel } from '../../components/ui/card-fan-carousel';
 import { carouselScreens, screenSource } from './appScreens';
+import { billingService } from '../../services/billingService';
 import './marketing.css';
 
-const plans = [
-  { name: 'Starter', price: '97', count: '20', description: 'O começo de uma rotina mais leve.' },
-  { name: 'Pro', price: '197', count: '50', description: 'Mais espaço para o seu método.', featured: true },
-  { name: 'Growth', price: '297', count: '100', description: 'Seu acompanhamento, em outra escala.' },
+// Fallback quando a API não responde. Os valores exibidos vêm de /api/public/plans.
+const defaultPlans = [
+  { code: 'ESSENCIAL', name: 'Essencial', price: '29,90', students: 'Até 15 alunos', description: 'Alunos, treinos e evolução organizados.', perks: ['Treinos, check-in e evolução', 'Hábitos e nutrição', 'App para seus alunos'] },
+  { code: 'PRO', name: 'Pro', price: '59,90', students: 'Alunos ilimitados', description: 'Para crescer e captar novos alunos.', featured: true, perks: ['Tudo do Essencial', 'Página pública, Explore e leads', 'Chat, agenda e gamificação'] },
 ];
+const perksByCode = Object.fromEntries(defaultPlans.map(p => [p.code, p]));
+const toLandingPlan = (plan) => {
+  const monthly = plan.options?.find(o => o.billingCycleName === 'Monthly');
+  const base = perksByCode[plan.code] || {};
+  return {
+    code: plan.code,
+    name: plan.name,
+    price: monthly ? (monthly.finalAmountInCents / 100).toFixed(2).replace('.', ',') : base.price,
+    students: plan.hasUnlimitedStudents ? 'Alunos ilimitados' : `Até ${plan.maxActiveStudents} alunos`,
+    description: base.description || plan.description,
+    featured: plan.isRecommended,
+    perks: base.perks || [],
+  };
+};
 const faqs = [
   ['Meus alunos também precisam assinar?', 'Não. Só o personal assina. Seus alunos têm acesso à plataforma enquanto sua assinatura estiver ativa.'],
   ['Posso usar minha identidade visual?', 'Sim. Você pode configurar sua marca, logo, cores e uma página pública com seu próprio endereço.'],
@@ -36,6 +51,12 @@ export function LandingPage() {
   useLandingMotion(root, moving);
   const [menuOpen, setMenuOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const [plans, setPlans] = useState(defaultPlans);
+  useEffect(() => {
+    billingService.getPublicPlans()
+      .then(r => { const list = (r.data?.data || []).map(toLandingPlan); if (list.length) setPlans(list); })
+      .catch(() => {});
+  }, []);
   return <div ref={root} className="gallery-landing" data-motion={moving ? 'enabled' : 'reduced'}>
     <header className="gallery-nav"><div className="gallery-shell">
       <Link to="/landing" aria-label="UpCoach — início"><BrandLogo size="sm" /></Link>
@@ -65,7 +86,7 @@ export function LandingPage() {
       </div></section>
       <section id="experiencia" className="gallery-section"><div className="gallery-shell gallery-editorial"><div><p className="gallery-eyebrow">A experiência do aluno</p><h2>O próximo passo.<br /><span>Sempre por perto.</span></h2><p className="gallery-copy">Seu cuidado continua entre uma sessão e outra. Uma experiência simples de usar, com o treino do dia, a evolução e a conversa com você no mesmo lugar.</p><ul className="gallery-checks">{['Treinos claros, na palma da mão', 'Uma linha do tempo de conquistas', 'Conexão direta com seu personal'].map(text => <li key={text}><Check size={18} />{text}</li>)}</ul><Link to="/student/register" className="gallery-link">Conheça seu espaço <ChevronRight size={17} /></Link></div><div className="gallery-student-stage"><StudentDevicePreview autoPlay={moving} /></div></div></section>
       <ProductStory enabled={moving} />
-      <section id="planos" className="gallery-section"><div className="gallery-shell"><div className="gallery-center"><p className="gallery-eyebrow">Espaço para crescer</p><h2>O plano muda.<br /><span>Seu cuidado permanece.</span></h2><p className="gallery-copy">Só o personal assina. Para o aluno, o acesso está incluído.</p></div><div className="gallery-plans">{plans.map(plan => <article key={plan.name} className={plan.featured ? 'is-featured' : ''}><span className="gallery-plan-label">{plan.featured ? 'Para ir além' : 'Feito para o seu momento'}</span><h3>{plan.name}</h3><p>{plan.description}</p><div className="gallery-price"><small>R$</small> {plan.price}<span>/mês</span></div><ul><li><Check size={15} />Até {plan.count} alunos</li><li><Check size={15} />Treinos, agenda e evolução</li><li><Check size={15} />Sua página pública</li></ul><Link to="/register" className={`gallery-button ${plan.featured ? '' : 'gallery-button--outline'}`}>Escolher {plan.name} <ChevronRight size={15} /></Link></article>)}</div><p className="gallery-footnote">Valores do ciclo mensal. Consulte as opções trimestral e anual no cadastro.</p></div></section>
+      <section id="planos" className="gallery-section"><div className="gallery-shell"><div className="gallery-center"><p className="gallery-eyebrow">Espaço para crescer</p><h2>O plano muda.<br /><span>Seu cuidado permanece.</span></h2><p className="gallery-copy">Só o personal assina. Para o aluno, o acesso está incluído.</p></div><div className="gallery-plans">{plans.map(plan => <article key={plan.code} className={plan.featured ? 'is-featured' : ''}><span className="gallery-plan-label">{plan.featured ? 'Recomendado' : 'Feito para o seu momento'}</span><h3>{plan.name}</h3><p>{plan.description}</p><div className="gallery-price"><small>R$</small> {plan.price}<span>/mês</span></div><ul><li><Check size={15} />{plan.students}</li>{plan.perks.map(perk => <li key={perk}><Check size={15} />{perk}</li>)}</ul><Link to={`/register?plan=${plan.code.toLowerCase()}`} className={`gallery-button ${plan.featured ? '' : 'gallery-button--outline'}`}>Escolher {plan.name} <ChevronRight size={15} /></Link></article>)}</div><p className="gallery-footnote">Valores do ciclo mensal. Trimestral (10% off), semestral (15% off) e anual (20% off) no cadastro.</p></div></section>
       <section id="faq" className="gallery-section gallery-band"><div className="gallery-shell gallery-faq"><h2>Bom saber.<br /><span>Antes de começar.</span></h2><div>{faqs.map(([question, answer], i) => <article key={question}><h3><button type="button" id={`faq-toggle-${i}`} onClick={() => setActive(active === i ? null : i)} aria-expanded={active === i} aria-controls={`faq-${i}`}><span>{question}</span><Plus size={19} aria-hidden="true" className={active === i ? 'is-open' : ''} /></button></h3><Collapsible id={`faq-${i}`} labelledBy={`faq-toggle-${i}`} open={active === i} motion={moving}><p>{answer}</p></Collapsible></article>)}</div></div></section>
       <section className="gallery-section gallery-final gallery-center"><div className="gallery-shell"><p className="gallery-eyebrow">Seu trabalho merece esse espaço.</p><h2>Pronto para a sua<br />melhor forma?</h2><Link to="/register" className="gallery-button">Começar agora <ArrowRight size={16} /></Link></div></section>
     </main>

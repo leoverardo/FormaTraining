@@ -1,3 +1,4 @@
+using FitPlatform.Infrastructure.Billing;
 using FitPlatform.Application.Common;
 using FitPlatform.Application.DTOs.Students;
 using FitPlatform.Domain.Entities;
@@ -46,7 +47,7 @@ public class StudentService
         if (request.ActiveOnCreate)
         {
             var limitCheck = await CheckStudentLimitAsync(trainerId);
-            if (!limitCheck.Success) return ApiResponse<StudentResponse>.Fail(limitCheck.Message!);
+            if (!limitCheck.Success) return ApiResponse<StudentResponse>.Fail(limitCheck.Message!, limitCheck.Errors);
         }
 
         var user = new User
@@ -122,7 +123,7 @@ public class StudentService
         if (student == null) return ApiResponse<StudentResponse>.Fail("Aluno não encontrado.");
 
         var limitCheck = await CheckStudentLimitAsync(trainerId);
-        if (!limitCheck.Success) return ApiResponse<StudentResponse>.Fail(limitCheck.Message!);
+        if (!limitCheck.Success) return ApiResponse<StudentResponse>.Fail(limitCheck.Message!, limitCheck.Errors);
 
         student.Status = StudentStatus.Active;
         student.UpdatedAt = DateTime.UtcNow;
@@ -152,14 +153,15 @@ public class StudentService
 
         var brand = student.Trainer?.BrandName ?? "seu personal trainer";
         await _passwordSetup.GenerateAndSendSetupTokenAsync(student.User, isStudent: true, trainerBrand: brand);
-        return ApiResponse.Ok("E-mail de acesso reenviado. Verifique o console.");
+        return ApiResponse.Ok("E-mail de acesso reenviado.");
     }
 
     private async Task<ApiResponse> CheckStudentLimitAsync(Guid trainerId)
     {
         var subscription = await _db.TrainerSubscriptions
             .Include(ts => ts.PlatformPlan)
-            .Where(ts => ts.TrainerId == trainerId && ts.Status == TrainerSubscriptionStatus.Active)
+            .Where(ts => ts.TrainerId == trainerId)
+            .Where(SubscriptionRules.HasAccess(DateTime.UtcNow, BillingQueries.DefaultGracePeriodDays))
             .OrderByDescending(ts => ts.CreatedAt)
             .FirstOrDefaultAsync();
 
@@ -168,7 +170,7 @@ public class StudentService
 
         var activeCount = await _db.Students.CountAsync(s => s.TrainerId == trainerId && s.Status == StudentStatus.Active);
         if (!subscription.PlatformPlan.HasUnlimitedStudents && activeCount >= subscription.PlatformPlan.MaxActiveStudents)
-            return ApiResponse.Fail($"Seu plano atual permite até {subscription.PlatformPlan.MaxActiveStudents} alunos ativos. Para adicionar mais alunos, faça upgrade do plano.");
+            return ApiResponse.Fail($"Seu plano {subscription.PlatformPlan.Name} permite até {subscription.PlatformPlan.MaxActiveStudents} alunos ativos. Faça upgrade para o Pro para ter alunos ilimitados.", ["STUDENT_LIMIT_REACHED"]);
 
         return ApiResponse.Ok();
     }

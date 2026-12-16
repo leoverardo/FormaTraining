@@ -9,6 +9,5 @@ export const onboardingService = {
   validateCoupon: (id, data) => api.post(`/public/trainer-onboarding/${id}/validate-coupon`, data),
   createCheckout: (id, data) => api.post(`/public/trainer-onboarding/${id}/checkout`, data),
   paymentStatus: (id) => api.get(`/public/trainer-onboarding/${id}/payment-status`),
-  simulatePayment: (id) => api.post(`/public/trainer-onboarding/${id}/simulate-payment-approved`),
 };
 

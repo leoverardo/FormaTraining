@@ -17,4 +17,5 @@ public class PlatformPlan : BaseEntity
 
     public ICollection<TrainerSubscription> Subscriptions { get; set; } = new List<TrainerSubscription>();
     public ICollection<PlatformPlanPrice> Prices { get; set; } = new List<PlatformPlanPrice>();
+    public ICollection<PlatformPlanFeature> PlanFeatures { get; set; } = new List<PlatformPlanFeature>();
 }

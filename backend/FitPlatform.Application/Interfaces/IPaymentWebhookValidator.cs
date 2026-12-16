@@ -4,5 +4,13 @@ namespace FitPlatform.Application.Interfaces;
 
 public interface IPaymentWebhookValidator
 {
-    bool IsValid(HttpRequest request, string rawBody);
+    WebhookValidationResult Validate(HttpRequest request, string rawBody);
+}
+
+public enum WebhookValidationResult
+{
+    Valid,
+    NotConfigured,
+    InvalidSecret,
+    InvalidSignature
 }

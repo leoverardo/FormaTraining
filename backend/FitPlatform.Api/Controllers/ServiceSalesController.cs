@@ -1,3 +1,4 @@
+using FitPlatform.Domain.Constants;
 using FitPlatform.Application.DTOs.ServiceSales;
 using FitPlatform.Api.Authorization;
 using FitPlatform.Application.Interfaces;
@@ -7,10 +8,21 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace FitPlatform.Api.Controllers;
 
+/// <summary>
+/// Vendas B2C (trainer → aluno) usam Mercado Pago e estão DESATIVADAS (ServiceSales:Enabled=false → 404).
+/// Pendente de migração para AbacatePay antes de reativar.
+/// </summary>
+internal static class ServiceSalesFlag
+{
+    public const string Key = "ServiceSales:Enabled";
+}
+
 [ApiController]
 [Route("api/trainer")]
 [Authorize(Roles = "Trainer")]
 [RequireActiveTrainerSubscription]
+[FeatureFlag(ServiceSalesFlag.Key)]
+[RequirePlanFeature(PlanFeatureCodes.ServiceSales)]
 public class TrainerServiceSalesController : ControllerBase
 {
     private readonly ServiceSalesService _service;
@@ -79,6 +91,7 @@ public class TrainerServiceSalesController : ControllerBase
 [ApiController]
 [Route("api/public/trainers")]
 [AllowAnonymous]
+[FeatureFlag(ServiceSalesFlag.Key)]
 public class PublicServiceSalesController : ControllerBase
 {
     private readonly ServiceSalesService _service;
@@ -104,6 +117,7 @@ public class PublicServiceSalesController : ControllerBase
 [ApiController]
 [Route("api/student/trainers/{trainerId:guid}/service-orders")]
 [Authorize(Roles = "Student")]
+[FeatureFlag(ServiceSalesFlag.Key)]
 public class StudentServiceSalesController : ControllerBase
 {
     private readonly ServiceSalesService _service;

@@ -1,5 +1,9 @@
 namespace FitPlatform.Application.Configuration;
 
+/// <summary>
+/// LEGADO — usado apenas pelas vendas B2C (ServiceSalesService), que estão desativadas por
+/// ServiceSales:Enabled = false. Pendente de migração para AbacatePay. Não usar em código novo.
+/// </summary>
 public class MercadoPagoOptions
 {
     public const string SectionName = "MercadoPago";

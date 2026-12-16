@@ -1,3 +1,5 @@
+using FitPlatform.Domain.Constants;
+using FitPlatform.Api.Authorization;
 using FitPlatform.Application.Common;
 using FitPlatform.Application.Interfaces;
 using FitPlatform.Infrastructure.Services;
@@ -68,6 +70,7 @@ public class StudentAreaController : ControllerBase
     }
 
     [HttpGet("posts")]
+    [RequirePlanFeature(PlanFeatureCodes.PostsFeed)]
     public async Task<IActionResult> GetPosts()
     {
         if (!_currentUser.StudentId.HasValue)
@@ -78,6 +81,7 @@ public class StudentAreaController : ControllerBase
     }
 
     [HttpGet("posts/{id:guid}")]
+    [RequirePlanFeature(PlanFeatureCodes.PostsFeed)]
     public async Task<IActionResult> GetPost(Guid id)
     {
         if (!_currentUser.StudentId.HasValue)

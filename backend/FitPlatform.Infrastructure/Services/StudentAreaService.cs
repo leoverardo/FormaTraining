@@ -1,3 +1,4 @@
+using FitPlatform.Infrastructure.Billing;
 using FitPlatform.Application.Common;
 using FitPlatform.Application.DTOs.Posts;
 using FitPlatform.Application.DTOs.Schedule;
@@ -34,8 +35,9 @@ public class StudentAreaService
         if (student.Status == StudentStatus.Inactive)
             return ApiResponse<object>.Ok(new { Allowed = false, Reason = "Inactive", Message = "Seu acesso está inativo. Entre em contato com seu personal trainer." });
 
+        // PastDue (carência) mantém o acesso dos alunos; Expired/Canceled bloqueia.
         var activeSubscription = student.Trainer.Subscriptions
-            .Any(ts => ts.Status == TrainerSubscriptionStatus.Active);
+            .Any(ts => SubscriptionRules.HasAccess(ts, DateTime.UtcNow, BillingQueries.DefaultGracePeriodDays));
 
         if (!activeSubscription)
             return ApiResponse<object>.Ok(new { Allowed = false, Reason = "TrainerSubscriptionExpired", Message = "O acesso à plataforma está temporariamente indisponível. Entre em contato com seu personal trainer." });
@@ -50,7 +52,7 @@ public class StudentAreaService
 
         if (student == null || student.Status == StudentStatus.Inactive) return false;
 
-        return student.Trainer.Subscriptions.Any(ts => ts.Status == TrainerSubscriptionStatus.Active);
+        return student.Trainer.Subscriptions.Any(ts => SubscriptionRules.HasAccess(ts, DateTime.UtcNow, BillingQueries.DefaultGracePeriodDays));
     }
 
     public async Task<ApiResponse<object>> GetDashboardAsync(Guid studentId)

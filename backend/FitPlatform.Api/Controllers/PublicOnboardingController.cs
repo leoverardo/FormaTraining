@@ -1,3 +1,4 @@
+using FitPlatform.Api.Authorization;
 using FitPlatform.Application.DTOs.Onboarding;
 using FitPlatform.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -72,6 +73,7 @@ public class PublicOnboardingController : ControllerBase
     }
 
     [HttpPost("{id:guid}/validate-coupon")]
+    [FeatureFlag("Billing:CouponsEnabled")]
     [EnableRateLimiting("TrainerOnboarding")]
     public async Task<IActionResult> ValidateCoupon(Guid id, [FromBody] CreateOnboardingCheckoutRequest request, CancellationToken cancellationToken)
     {

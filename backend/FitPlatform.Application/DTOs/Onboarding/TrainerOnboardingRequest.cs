@@ -42,7 +42,8 @@ public class UpdateAddressRequest
 public class SelectPlanRequest
 {
     public Guid PlatformPlanId { get; set; }
-    public Guid PlatformPlanPriceId { get; set; }
+    /// <summary>Opcional: se ausente, o preço é resolvido pelo plano + ciclo.</summary>
+    public Guid? PlatformPlanPriceId { get; set; }
     public BillingFrequency BillingCycle { get; set; }
 }
 

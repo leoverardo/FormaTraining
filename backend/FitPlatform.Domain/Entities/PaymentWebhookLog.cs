@@ -10,4 +10,6 @@ public class PaymentWebhookLog : BaseEntity
     public string? ResourceId { get; set; }
     public string RawPayload { get; set; } = string.Empty;
     public DateTime? ProcessedAt { get; set; }
+    /// <summary>Resultado: applied, ignored, stale, rejected, uncorrelated.</summary>
+    public string? Outcome { get; set; }
 }

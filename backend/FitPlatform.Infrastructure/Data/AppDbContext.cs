@@ -198,6 +198,7 @@ public class AppDbContext : DbContext
             e.HasIndex(x => new { x.PlatformPlanId, x.BillingCycle }).IsUnique();
             e.Property(x => x.BillingCycle).HasConversion<int>();
             e.Property(x => x.CycleDiscountPercent).HasPrecision(5, 2);
+            e.Property(x => x.ProviderProductId).HasMaxLength(100);
             e.HasOne(x => x.PlatformPlan).WithMany().HasForeignKey(x => x.PlatformPlanId).OnDelete(DeleteBehavior.Restrict);
         });
 
@@ -208,11 +209,20 @@ public class AppDbContext : DbContext
             e.HasIndex(ts => ts.PlatformPlanId);
             e.HasIndex(ts => ts.Provider);
             e.HasIndex(ts => ts.AbacatePaySubscriptionId);
+            e.HasIndex(ts => ts.AbacatePayCheckoutId);
+            e.HasIndex(ts => new { ts.Status, ts.EndDate });
+            // Trava de concorrência: no máximo um checkout Pending por trainer.
+            e.HasIndex(ts => ts.TrainerId, "IX_TrainerSubscriptions_TrainerId_Pending")
+                .IsUnique()
+                .HasFilter("[Status] = 2");
+            e.Property(ts => ts.ProviderProductId).HasMaxLength(100);
             e.Property(ts => ts.Status).HasConversion<int>();
             e.Property(ts => ts.BillingCycle).HasConversion<int>();
             e.HasOne(ts => ts.Trainer).WithMany(t => t.Subscriptions).HasForeignKey(ts => ts.TrainerId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(ts => ts.PlatformPlan).WithMany(p => p.Subscriptions).HasForeignKey(ts => ts.PlatformPlanId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(ts => ts.PlatformPlanPrice).WithMany(p => p.Subscriptions).HasForeignKey(ts => ts.PlatformPlanPriceId).OnDelete(DeleteBehavior.Restrict).IsRequired(false);
+            e.HasOne(ts => ts.PlanBillingOption).WithMany().HasForeignKey(ts => ts.PlanBillingOptionId).OnDelete(DeleteBehavior.Restrict).IsRequired(false);
+            e.HasOne(ts => ts.ScheduledPlanBillingOption).WithMany().HasForeignKey(ts => ts.ScheduledPlanBillingOptionId).OnDelete(DeleteBehavior.Restrict).IsRequired(false);
         });
 
         modelBuilder.Entity<TrainerPayment>(e =>
@@ -229,6 +239,7 @@ public class AppDbContext : DbContext
         {
             e.HasIndex(w => new { w.Provider, w.EventId }).IsUnique();
             e.HasIndex(w => w.ResourceId);
+            e.Property(w => w.Outcome).HasMaxLength(30);
         });
         modelBuilder.Entity<DiscountCoupon>(e =>
         {
@@ -373,7 +384,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<PlatformPlanFeature>(e =>
         {
             e.HasIndex(pf => new { pf.PlatformPlanId, pf.PlatformFeatureId }).IsUnique();
-            e.HasOne(pf => pf.PlatformPlan).WithMany().HasForeignKey(pf => pf.PlatformPlanId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(pf => pf.PlatformPlan).WithMany(p => p.PlanFeatures).HasForeignKey(pf => pf.PlatformPlanId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(pf => pf.Feature).WithMany(f => f.PlanFeatures).HasForeignKey(pf => pf.PlatformFeatureId).OnDelete(DeleteBehavior.Restrict);
         });
 

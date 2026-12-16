@@ -1,3 +1,4 @@
+using FitPlatform.Domain.Constants;
 using FitPlatform.Application.DTOs.Appointments;
 using FitPlatform.Api.Authorization;
 using FitPlatform.Application.Interfaces;
@@ -11,6 +12,7 @@ namespace FitPlatform.Api.Controllers;
 [Route("api/trainer/appointments")]
 [Authorize(Roles = "Trainer")]
 [RequireActiveTrainerSubscription]
+[RequirePlanFeature(PlanFeatureCodes.Schedule)]
 public class TrainerAppointmentsController : ControllerBase
 {
     private readonly AppointmentService _service;
@@ -77,6 +79,7 @@ public class TrainerAppointmentsController : ControllerBase
 [ApiController]
 [Route("api/student/appointments")]
 [Authorize(Roles = "Student")]
+[RequirePlanFeature(PlanFeatureCodes.Schedule)]
 public class StudentAppointmentsController : ControllerBase
 {
     private readonly AppointmentService _service;

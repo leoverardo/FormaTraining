@@ -7,7 +7,8 @@ using FitPlatform.Application.Common;
 using FitPlatform.Application.Interfaces;
 using FitPlatform.Infrastructure.Services;
 using FitPlatform.Infrastructure.Data;
-using FitPlatform.Infrastructure.ExternalServices;
+using FitPlatform.Infrastructure.Billing;
+using FitPlatform.Infrastructure.Email;
 using FitPlatform.Infrastructure.PaymentProviders;
 using FitPlatform.Infrastructure.Seed;
 using FitPlatform.Infrastructure.Storage;
@@ -36,7 +37,8 @@ if (builder.Environment.IsDevelopment())
         .AddCommandLine(args);
 }
 
-builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+// Variáveis de ambiente legadas (UPPER_SNAKE). Só entram quando definidas, para não apagar valores de appsettings.
+var legacyEnv = new Dictionary<string, string?>
 {
     ["Cloudinary:CloudName"] = Environment.GetEnvironmentVariable("CLOUDINARY_CLOUD_NAME"),
     ["Cloudinary:ApiKey"] = Environment.GetEnvironmentVariable("CLOUDINARY_API_KEY"),
@@ -49,8 +51,13 @@ builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
     ["AbacatePay:SuccessUrl"] = Environment.GetEnvironmentVariable("ABACATEPAY_SUCCESS_URL"),
     ["AbacatePay:ReturnUrl"] = Environment.GetEnvironmentVariable("ABACATEPAY_RETURN_URL"),
     ["AbacatePay:DevMode"] = Environment.GetEnvironmentVariable("ABACATEPAY_DEV_MODE")
-});
+};
+builder.Configuration.AddInMemoryCollection(legacyEnv.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)));
 builder.Services.Configure<AbacatePayOptions>(builder.Configuration.GetSection(AbacatePayOptions.SectionName));
+builder.Services.Configure<BillingOptions>(builder.Configuration.GetSection(BillingOptions.SectionName));
+builder.Services.Configure<ServiceSalesOptions>(builder.Configuration.GetSection(ServiceSalesOptions.SectionName));
+builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
+builder.Services.AddMemoryCache();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
@@ -61,7 +68,25 @@ builder.Services.AddScoped<IDateTimeProvider, SaoPauloDateTimeProvider>();
 builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddHttpClient<IPaymentProvider, AbacatePayPaymentProvider>();
 builder.Services.AddScoped<IPaymentWebhookValidator, AbacatePayWebhookValidator>();
-builder.Services.AddScoped<IEmailService, ConsoleEmailService>();
+// E-mail: Resend ou SMTP. Console só em Development (validado na subida).
+var emailProvider = builder.Configuration["Email:Provider"]?.Trim() ?? "Console";
+if (emailProvider.Equals("Resend", StringComparison.OrdinalIgnoreCase))
+    builder.Services.AddHttpClient<IEmailSender, ResendEmailSender>();
+else if (emailProvider.Equals("Smtp", StringComparison.OrdinalIgnoreCase))
+    builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+else
+    builder.Services.AddScoped<IEmailSender, ConsoleEmailSender>();
+builder.Services.AddScoped<IEmailService, EmailService>();
+
+// Billing
+builder.Services.AddScoped<IBillingLock, BillingLock>();
+builder.Services.AddScoped<BillingCatalogService>();
+builder.Services.AddScoped<PlanFeatureService>();
+builder.Services.AddScoped<PlanCatalogService>();
+builder.Services.AddScoped<AbacatePayWebhookService>();
+builder.Services.AddScoped<SubscriptionLifecycleService>();
+builder.Services.AddScoped<SubscriptionManagementService>();
+builder.Services.AddHostedService<SubscriptionLifecycleHostedService>();
 builder.Services.AddScoped<PasswordSetupService>();
 builder.Services.AddScoped<OnboardingService>();
 builder.Services.AddScoped<StudentProgressService>();
@@ -137,6 +162,18 @@ builder.Services.AddRateLimiter(options =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             factory: _ => BuildFixedWindow(rateLimitingOptions.Policies.ExplorePublicSearch, 90, 60)));
+
+    // Checkout: por usuário autenticado (ou IP) para conter cliques repetidos e abuso.
+    options.AddPolicy("Checkout", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                          ?? httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => BuildFixedWindow(rateLimitingOptions.Policies.Checkout, 10, 60)));
+
+    options.AddPolicy("Webhook", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => BuildFixedWindow(rateLimitingOptions.Policies.Webhook, 120, 60)));
 });
 
 var jwtSecret = builder.Configuration["Jwt:Secret"]!;
@@ -195,6 +232,9 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
+// Validação de configuração (depois do Build: o "dotnet ef" para no Build e não deve falhar aqui).
+StartupConfigurationValidator.ValidateOrThrow(app.Configuration, app.Environment);
+
 using (var scope = app.Services.CreateScope())
 {
     var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("StartupMigration");
@@ -210,6 +250,10 @@ using (var scope = app.Services.CreateScope())
     {
         logger.LogWarning(ex, "Database enrichment skipped due to schema mismatch or transient issue.");
     }
+
+    var missingProducts = await scope.ServiceProvider.GetRequiredService<BillingCatalogService>().ListOptionsMissingProductAsync();
+    if (missingProducts.Count > 0)
+        logger.LogWarning("Opções de cobrança SEM produto AbacatePay (não aparecem para compra): {Options}", string.Join("; ", missingProducts));
 }
 
 app.UseMiddleware<ExceptionMiddleware>();
@@ -223,6 +267,7 @@ if (app.Environment.IsDevelopment())
 app.UseCors("AllowFrontend");
 app.UseStaticFiles();
 app.UseRateLimiter();
+app.UseFeatureFlags();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

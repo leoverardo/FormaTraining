@@ -1,3 +1,4 @@
+using FitPlatform.Domain.Constants;
 using System;
 using FitPlatform.Application.DTOs.Chat;
 using FitPlatform.Api.Authorization;
@@ -12,6 +13,7 @@ namespace FitPlatform.Api.Controllers;
 [Route("api/chat")]
 [Authorize(Roles = "Trainer,Student")]
 [RequireActiveTrainerSubscription]
+[RequirePlanFeature(PlanFeatureCodes.Chat)]
 public class ChatController : ControllerBase
 {
     private readonly ChatService _service;

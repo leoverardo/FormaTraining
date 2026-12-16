@@ -5,6 +5,10 @@ using FitPlatform.Infrastructure.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using FitPlatform.Application.Configuration;
+using FitPlatform.Domain.Constants;
+using FitPlatform.Infrastructure.Billing;
 
 namespace FitPlatform.Infrastructure.Services;
 
@@ -12,12 +16,17 @@ public class ExploreService
 {
     private readonly AppDbContext _db;
     private readonly ILogger<ExploreService> _logger;
+    private readonly int _graceDays;
 
-    public ExploreService(AppDbContext db, ILogger<ExploreService> logger)
+    public ExploreService(AppDbContext db, ILogger<ExploreService> logger, IOptions<BillingOptions>? billing = null)
     {
         _db = db;
         _logger = logger;
+        _graceDays = billing?.Value.GracePeriodDays ?? BillingQueries.DefaultGracePeriodDays;
     }
+
+    // Trainers do Essencial não aparecem no Explore (nada é apagado, só ocultado).
+    private IQueryable<Guid> ListedTrainerIds() => BillingQueries.TrainersWithFeature(_db, PlanFeatureCodes.ExploreListing, DateTime.UtcNow, _graceDays);
 
     public async Task<ApiResponse<List<FeedItemDto>>> GetExploreFeedAsync(Guid? userId, int page = 1, int pageSize = 20)
     {
@@ -32,9 +41,7 @@ public class ExploreService
                         && p.Trainer.PublicPageEnabled
                         && p.Trainer.PublicSearchEnabled
                         && p.Trainer.User.IsActive
-                        && _db.TrainerSubscriptions.Any(s => s.TrainerId == p.TrainerId
-                                                              && s.Status == Domain.Enums.TrainerSubscriptionStatus.Active
-                                                              && s.EndDate >= DateTime.UtcNow))
+                        && ListedTrainerIds().Contains(p.TrainerId))
             .OrderByDescending(p => p.PublishedAt ?? p.CreatedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -72,9 +79,7 @@ public class ExploreService
             .AsNoTracking()
             .Include(t => t.User)
             .Where(t => t.User.IsActive && t.PublicPageEnabled && t.PublicSearchEnabled && t.AcceptingStudents
-                        && _db.TrainerSubscriptions.Any(s => s.TrainerId == t.Id
-                                                              && s.Status == Domain.Enums.TrainerSubscriptionStatus.Active
-                                                              && s.EndDate >= DateTime.UtcNow));
+                        && ListedTrainerIds().Contains(t.Id));
 
         if (!string.IsNullOrWhiteSpace(normalizedSearch))
             trainerQuery = trainerQuery.Where(t => t.User.Name.Contains(normalizedSearch) || t.BrandName.Contains(normalizedSearch));
@@ -223,9 +228,7 @@ public class ExploreService
             .AsNoTracking()
             .Include(t => t.User)
             .Where(t => t.User.IsActive && t.PublicPageEnabled
-                        && _db.TrainerSubscriptions.Any(s => s.TrainerId == t.Id
-                                                              && s.Status == Domain.Enums.TrainerSubscriptionStatus.Active
-                                                              && s.EndDate >= DateTime.UtcNow));
+                        && ListedTrainerIds().Contains(t.Id));
 
         if (!string.IsNullOrWhiteSpace(normalizedSearch))
             trainerQuery = trainerQuery.Where(t => t.User.Name.Contains(normalizedSearch) || t.BrandName.Contains(normalizedSearch));

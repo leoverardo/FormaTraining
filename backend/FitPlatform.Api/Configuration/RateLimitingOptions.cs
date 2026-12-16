@@ -13,6 +13,8 @@ public sealed class RateLimitingPolicies
     public RateLimitingPolicyOptions TrainerOnboarding { get; set; } = new();
     public RateLimitingPolicyOptions PublicLead { get; set; } = new();
     public RateLimitingPolicyOptions ExplorePublicSearch { get; set; } = new();
+    public RateLimitingPolicyOptions Checkout { get; set; } = new();
+    public RateLimitingPolicyOptions Webhook { get; set; } = new();
 }
 
 public sealed class RateLimitingPolicyOptions

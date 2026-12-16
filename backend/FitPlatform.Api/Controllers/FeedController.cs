@@ -1,3 +1,4 @@
+using FitPlatform.Domain.Constants;
 using FitPlatform.Application.DTOs.Feed;
 using FitPlatform.Api.Authorization;
 using FitPlatform.Application.Interfaces;
@@ -31,6 +32,7 @@ public class PublicFeedController : ControllerBase
 [ApiController]
 [Route("api/student")]
 [Authorize(Roles = "Student")]
+[RequirePlanFeature(PlanFeatureCodes.PostsFeed)]
 public class StudentFeedController : ControllerBase
 {
     private readonly FeedBuilderService _feedBuilder;
